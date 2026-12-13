@@ -1,10 +1,13 @@
 package org.ander507.packetspy.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.google.gson.JsonObject;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.NetworkInterface;
+import java.security.SecureRandom;
+import java.util.Base64;
 import java.util.Collections;
 import java.util.Locale;
 import net.fabricmc.api.ClientModInitializer;
@@ -12,6 +15,7 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
@@ -27,6 +31,8 @@ public class PacketspyClient implements ClientModInitializer {
 	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
     private static volatile PacketSpyServer packetSpyServer;
     private static PacketSpyHttpServer httpServer;
+    private static volatile McpServer mcpServer;
+    private static volatile String mcpError;
 
 	@Override
 	public void onInitializeClient() {
@@ -43,6 +49,7 @@ public class PacketspyClient implements ClientModInitializer {
         logLanAddresses(httpPort);
 
         ItemTooltip.register();
+        startMcp();
 
         KeyMapping openWebUIKey = Compat.registerKey("key.packetspy.open_web_ui", InputConstants.KEY_F12);
 
@@ -57,14 +64,96 @@ public class PacketspyClient implements ClientModInitializer {
     /** Called from the network thread for every packet the client sends or receives. */
     static void capture(String direction, Packet<?> packet) {
         PacketSpyServer server = packetSpyServer;
-        // Do nothing at all while no browser is watching
-        if (server == null || !server.hasClients()) {
+        // Do nothing at all while no browser is watching and MCP is off
+        if (server == null || !server.isCapturing()) {
             return;
         }
         if (!PacketSpyConfig.logPlayerMovementPackets && packet instanceof ServerboundMovePlayerPacket) {
             return;
         }
         server.enqueue(new PacketSpyServer.CapturedPacket(direction, packet, System.currentTimeMillis()));
+    }
+
+    // ------------------------------------------------------------------ MCP (opt-in)
+
+    /** Turned on or off from the web page (only a page on this PC may). */
+    static synchronized void setMcpEnabled(boolean enabled) {
+        if (enabled != PacketSpyConfig.mcpEnabled) {
+            PacketSpyConfig.mcpEnabled = enabled;
+            PacketSpyConfig.save();
+        }
+        stopMcp();
+        startMcp();
+        PacketSpyServer server = packetSpyServer;
+        if (server != null) server.sendConfigToAll();
+    }
+
+    /** A new secret: AI tools set up with the old one stop working at once. */
+    static synchronized void newMcpToken() {
+        PacketSpyConfig.mcpToken = makeToken();
+        PacketSpyConfig.save();
+        PacketSpyServer server = packetSpyServer;
+        if (server != null) server.sendConfigToAll();
+    }
+
+    static boolean mcpRunning() {
+        return mcpServer != null;
+    }
+
+    static String mcpError() {
+        return mcpError;
+    }
+
+    static String modVersion() {
+        return FabricLoader.getInstance().getModContainer(MOD_ID)
+                .map(mod -> mod.getMetadata().getVersion().getFriendlyString()).orElse("unknown");
+    }
+
+    private static synchronized void startMcp() {
+        mcpError = null;
+        PacketSpyServer server = packetSpyServer;
+        if (!PacketSpyConfig.mcpEnabled || server == null || mcpServer != null) return;
+        if (PacketSpyConfig.mcpToken.isEmpty()) {
+            PacketSpyConfig.mcpToken = makeToken();
+            PacketSpyConfig.save();
+        }
+        PacketHistory history = new PacketHistory(PacketHistory.DEFAULT_MAX_PACKETS);
+        McpTools tools = new McpTools(server::history, server.fullTexts(), server.fullBytes(), PacketspyClient::captureSettings);
+        try {
+            mcpServer = McpServer.start(PacketSpyConfig.mcpPort, tools, () -> PacketSpyConfig.mcpToken);
+            history.setListener(tools::record);
+            server.setHistory(history);
+            LOGGER.info("PacketSpy MCP server started on http://127.0.0.1:{}/mcp", PacketSpyConfig.mcpPort);
+        } catch (IOException e) {
+            mcpError = "Could not use port " + PacketSpyConfig.mcpPort + " (" + e.getMessage() + "). Is another Minecraft running? "
+                    + "Change mcpPort in config/packetspy.json.";
+            LOGGER.error("PacketSpy MCP server could not start on port {}", PacketSpyConfig.mcpPort, e);
+        }
+    }
+
+    private static synchronized void stopMcp() {
+        McpServer mcp = mcpServer;
+        mcpServer = null;
+        if (mcp != null) mcp.stop();
+        PacketSpyServer server = packetSpyServer;
+        if (server != null) server.setHistory(null);
+    }
+
+    private static String makeToken() {
+        byte[] bytes = new byte[32];
+        new SecureRandom().nextBytes(bytes);
+        return "psy_" + Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    private static JsonObject captureSettings() {
+        JsonObject settings = new JsonObject();
+        settings.addProperty("log_player_movement_packets", PacketSpyConfig.logPlayerMovementPackets);
+        settings.addProperty("deep_inspection", PacketSpyConfig.deepInspection);
+        settings.add("muted_packets", new com.google.gson.Gson().toJsonTree(PacketSpyConfig.silencedPackets));
+        PacketSpyServer server = packetSpyServer;
+        settings.addProperty("web_page_open", server != null && server.hasClients());
+        settings.addProperty("mod_version", modVersion());
+        return settings;
     }
 
     private static InetSocketAddress bindAddress(int port) {
@@ -121,6 +210,7 @@ public class PacketspyClient implements ClientModInitializer {
     }
 
     private static void stopServers() {
+        stopMcp();
         PacketSpyServer server = packetSpyServer;
         packetSpyServer = null;
         try {

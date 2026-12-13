@@ -19,6 +19,7 @@ import java.util.Optional;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.network.protocol.Packet;
+import net.minecraft.world.item.ItemStack;
 
 /**
  * Turns any packet into JSON by reading its fields with reflection. Works the same on every Minecraft
@@ -129,6 +130,24 @@ final class PacketSerializer {
         Class<?> type = value.getClass();
         // Packets inside a bundle often have a toString() that is only an identity hash, so read their fields
         if (value instanceof Packet<?> && depth < limits.depth()) return object(value, depth);
+        if (value instanceof ItemStack stack) return itemStack(stack);
+        // Equipment packets hold (slot, item) pairs; Pair's toString() would hide the item's components
+        // (DataFixerUpper is a library, not obfuscated; read by name so the jar doesn't link to it)
+        if (PAIR.equals(type.getName()) && depth < limits.depth()) {
+            JsonArray json = new JsonArray();
+            String[] getters = {"getFirst", "getSecond"};
+            for (int i = 0; i < 2; i++) {
+                path.addLast(new JsonPrimitive(i));
+                try {
+                    json.add(value(type.getMethod(getters[i]).invoke(value), depth + 1));
+                } catch (ReflectiveOperationException | RuntimeException e) {
+                    json.add("<error: " + e.getClass().getSimpleName() + ">");
+                } finally {
+                    path.removeLast();
+                }
+            }
+            return json;
+        }
         if (type.isArray()) return array(value, depth);
         if (value instanceof Map<?, ?> map) return map(map, depth);
         if (value instanceof Collection<?> c) return items(c.iterator(), c.size(), depth);
@@ -142,6 +161,30 @@ final class PacketSerializer {
             return object(value, depth);
         }
         return new JsonPrimitive(text(value, true));
+    }
+
+    /**
+     * An item's toString() is only "1 minecraft:diamond_sword": its components (custom name, enchantments,
+     * custom data such as anti-dupe UUIDs) are lost. Shown as {"item": ..., "components": ...} instead;
+     * components are only the changes from the item's defaults, so plain items have none.
+     */
+    private JsonElement itemStack(ItemStack stack) {
+        JsonObject json = new JsonObject();
+        path.addLast(new JsonPrimitive("item"));
+        json.addProperty("item", text(stack, true));
+        path.removeLast();
+        String components;
+        try {
+            components = String.valueOf(stack.getComponentsPatch());
+        } catch (Throwable t) {
+            components = "<error: " + t.getClass().getSimpleName() + ">";
+        }
+        if (!components.isEmpty() && !components.equals("{}")) {
+            path.addLast(new JsonPrimitive("components"));
+            json.addProperty("components", cut(NameTable.remap(components)));
+            path.removeLast();
+        }
+        return json;
     }
 
     private JsonElement array(Object array, int depth) {
@@ -174,20 +217,27 @@ final class PacketSerializer {
         return json;
     }
 
+    private static final int MAX_ITEM_SLOTS = 128;
+    private static final String PAIR = "com.mojang.datafixers.util.Pair";
+
     private JsonElement items(Iterator<?> it, int size, int depth) {
         if (depth >= limits.depth()) {
             return new JsonPrimitive("<" + (size >= 0 ? size + " items" : "items") + ">");
         }
         JsonArray json = new JsonArray();
         int count = 0;
-        while (count < limits.items() && it.hasNext()) {
+        int max = limits.items();
+        while (count < max && it.hasNext()) {
+            Object next = it.next();
+            // Inventories are lists of items (46 slots, 90 with a double chest): show them whole
+            if (count == 0 && next instanceof ItemStack) max = Math.max(max, MAX_ITEM_SLOTS);
             path.addLast(new JsonPrimitive(count));
-            json.add(value(it.next(), depth + 1));
+            json.add(value(next, depth + 1));
             path.removeLast();
             count++;
         }
-        if (size > limits.items()) {
-            json.add("... (" + (size - limits.items()) + " more)");
+        if (size > count) {
+            json.add("... (" + (size - count) + " more)");
         } else if (size < 0 && it.hasNext()) {
             json.add("... (more)");
         }

@@ -68,8 +68,38 @@ public class PacketSpyServer extends WebSocketServer {
         sender.start();
     }
 
+    /** Recent packets for the MCP server; null while it is off. */
+    private volatile PacketHistory history;
+
     public boolean hasClients() {
         return clients.get() > 0;
+    }
+
+    /** True while anyone wants packets: a web page, or the MCP server's history. */
+    public boolean isCapturing() {
+        return hasClients() || history != null;
+    }
+
+    PacketHistory history() {
+        return history;
+    }
+
+    FullTextStore fullTexts() {
+        return fullTexts;
+    }
+
+    FullTextStore fullBytes() {
+        return fullBytes;
+    }
+
+    /** Turns keeping packets for MCP on (a new, empty history) or off (null). */
+    void setHistory(PacketHistory newHistory) {
+        history = newHistory;
+        if (newHistory == null && !hasClients()) {
+            queue.clear();
+            fullTexts.clear();
+            fullBytes.clear();
+        }
     }
 
     public void enqueue(CapturedPacket packet) {
@@ -99,10 +129,14 @@ public class PacketSpyServer extends WebSocketServer {
                     JsonObject json = format(packet);
                     if (json != null) {
                         messages.add(json);
+                        PacketHistory kept = history;
+                        if (kept != null) kept.add(json);
                     }
                 }
                 batch.clear();
                 if (lost > 0) {
+                    PacketHistory kept = history;
+                    if (kept != null) kept.addDropped(lost);
                     JsonObject notice = new JsonObject();
                     notice.addProperty("type", "dropped");
                     notice.addProperty("count", lost);
@@ -222,16 +256,21 @@ public class PacketSpyServer extends WebSocketServer {
     public void onOpen(WebSocket conn, ClientHandshake handshake) {
         clients.incrementAndGet();
         PacketspyClient.LOGGER.info("Web UI connected: {}", conn.getRemoteSocketAddress());
-        conn.send(configMessage());
+        // Only a page on this PC may see or change the MCP settings (the token gives access to packets)
+        InetSocketAddress remote = conn.getRemoteSocketAddress();
+        conn.setAttachment(remote != null && remote.getAddress() != null && remote.getAddress().isLoopbackAddress());
+        conn.send(configMessage(conn));
     }
 
     @Override
     public void onClose(WebSocket conn, int code, String reason, boolean remote) {
         if (clients.decrementAndGet() <= 0) {
             clients.set(0);
-            queue.clear();
-            fullTexts.clear();
-            fullBytes.clear();
+            if (history == null) {   // the MCP server still uses them
+                queue.clear();
+                fullTexts.clear();
+                fullBytes.clear();
+            }
         }
         PacketspyClient.LOGGER.info("Web UI disconnected: {}", conn.getRemoteSocketAddress());
     }
@@ -276,11 +315,19 @@ public class PacketSpyServer extends WebSocketServer {
                     }
                 }
                 case "getFullText" -> sendFullText(conn, json);
+                case "setMcp" -> {
+                    if (isLocal(conn) && json.has("value")) {
+                        PacketspyClient.setMcpEnabled(json.get("value").getAsBoolean());
+                    }
+                }
+                case "newMcpToken" -> {
+                    if (isLocal(conn)) PacketspyClient.newMcpToken();
+                }
                 default -> PacketspyClient.LOGGER.warn("Unknown message from web UI: {}", message);
             }
             if (changed) {
                 PacketSpyConfig.save();
-                broadcast(configMessage());
+                sendConfigToAll();
             }
         } catch (Exception e) {
             PacketspyClient.LOGGER.error("Failed to process message: " + message, e);
@@ -321,13 +368,34 @@ public class PacketSpyServer extends WebSocketServer {
         if (conn.isOpen()) conn.send(GSON.toJson(reply));
     }
 
-    private static String configMessage() {
+    private static boolean isLocal(WebSocket conn) {
+        return Boolean.TRUE.equals(conn.getAttachment());
+    }
+
+    /** Settings changed (here or by the MCP switch): every open page gets its own copy. */
+    void sendConfigToAll() {
+        for (WebSocket conn : getConnections()) {
+            if (conn.isOpen()) conn.send(configMessage(conn));
+        }
+    }
+
+    private String configMessage(WebSocket conn) {
         JsonObject state = new JsonObject();
         state.addProperty("type", "config");
         state.addProperty("logPlayerMovementPackets", PacketSpyConfig.logPlayerMovementPackets);
         state.addProperty("deepInspection", PacketSpyConfig.deepInspection);
         state.addProperty("itemTooltips", PacketSpyConfig.itemTooltips);
         state.add("silencedPackets", GSON.toJsonTree(PacketSpyConfig.silencedPackets));
+        JsonObject mcp = new JsonObject();
+        boolean local = isLocal(conn);
+        mcp.addProperty("allowedHere", local);
+        mcp.addProperty("enabled", PacketSpyConfig.mcpEnabled);
+        mcp.addProperty("running", PacketspyClient.mcpRunning());
+        mcp.addProperty("port", PacketSpyConfig.mcpPort);
+        String error = PacketspyClient.mcpError();
+        if (error != null) mcp.addProperty("error", error);
+        if (local) mcp.addProperty("token", PacketSpyConfig.mcpToken);
+        state.add("mcp", mcp);
         return GSON.toJson(state);
     }
 

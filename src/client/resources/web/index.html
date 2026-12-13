@@ -304,6 +304,18 @@ button, input { font: inherit; color: inherit; }
 .muted li span { overflow: hidden; text-overflow: ellipsis; }
 .muted button { height: 26px; padding: 0 8px; font-family: var(--sans); font-size: 12px; }
 .muted .none { color: var(--dim); font: 13px var(--sans); }
+.mcp { display: grid; gap: 8px; margin-top: 4px; font-size: 12px; color: var(--dim); }
+.mcp p { margin: 0; }
+.mcp .ok { color: var(--ink); }
+.mcp .bad { color: #e5534b; }
+.mcp label { display: block; margin-bottom: 4px; }
+.mcp pre {
+    margin: 0; padding: 8px 10px; max-height: 120px; overflow: auto;
+    background: var(--bg); border: 1px solid var(--line); border-radius: 6px;
+    font: 12px var(--mono); color: var(--ink); white-space: pre-wrap; word-break: break-all;
+}
+.mcp .row-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.mcp .btn { height: 28px; font-size: 12px; }
 
 /* ---- Phones ---- */
 @media (max-width: 760px) {
@@ -436,6 +448,12 @@ button, input { font: inherit; color: inherit; }
         <span>Group repeats<small>Merge identical packets in a row into one line</small></span>
         <input type="checkbox" id="s-stack" checked>
     </label>
+    <h3>AI tools (MCP)</h3>
+    <label class="switch">
+        <span>Let AI tools read packets<small>Claude Code, Cursor and other MCP apps on this PC can search captured packets, find kick reasons and duplicate item UUIDs. Read-only. Packet data you let the AI read is sent to its provider</small></span>
+        <input type="checkbox" id="s-mcp">
+    </label>
+    <div class="mcp" id="mcp" hidden></div>
     <h3>Theme</h3>
     <div class="seg" id="s-theme">
         <button data-theme="system" aria-pressed="true">System</button>
@@ -480,7 +498,7 @@ const els = {
     dCut: $('d-cut'), dCutText: $('d-cut-text'), dFull: $('d-full'),
     dBytes: $('d-bytes'), dBytesText: $('d-bytes-text'), dLoadBytes: $('d-load-bytes'), dHex: $('d-hex'),
     count: $('count'), note: $('note'),
-    sMove: $('s-move'), sDeep: $('s-deep'), sTooltips: $('s-tooltips'), sStack: $('s-stack'), sTheme: $('s-theme'), muteForm: $('mute-form'), muteInput: $('mute-input'), muted: $('muted'),
+    sMove: $('s-move'), sDeep: $('s-deep'), sTooltips: $('s-tooltips'), sMcp: $('s-mcp'), mcp: $('mcp'), sStack: $('s-stack'), sTheme: $('s-theme'), muteForm: $('mute-form'), muteInput: $('mute-input'), muted: $('muted'),
 };
 
 const state = {
@@ -550,6 +568,8 @@ function handle(m) {
         state.tooltips = m.itemTooltips !== false;
         els.sTooltips.checked = state.tooltips;
         state.muted = Array.isArray(m.silencedPackets) ? m.silencedPackets : [];
+        state.mcp = m.mcp || null;
+        renderMcp();
         els.sMove.checked = state.movement;
         renderMuted();
         rebuildView();
@@ -1137,18 +1157,7 @@ els.dCopy.addEventListener('click', async () => {
         catch { note('Could not get the full text from Minecraft, copied the shortened JSON'); }
     }
     if (goneCount([p])) note('Some long text was no longer kept by Minecraft, it is shortened in the copy');
-    const text = JSON.stringify(p.data, null, 2);
-    try {
-        await navigator.clipboard.writeText(text);
-    } catch {
-        // Clipboard API needs a secure page; a phone on http://<lan ip> isn't one
-        const area = document.createElement('textarea');
-        area.value = text;
-        document.body.appendChild(area);
-        area.select();
-        document.execCommand('copy');
-        area.remove();
-    }
+    await copyText(JSON.stringify(p.data, null, 2));
     els.dCopy.textContent = 'Copied';
     setTimeout(() => { els.dCopy.textContent = 'Copy JSON'; }, 1200);
 });
@@ -1290,6 +1299,93 @@ els.sDeep.addEventListener('change', () => {
 els.sTooltips.addEventListener('change', () => {
     if (!send({ action: 'toggleItemTooltips', value: els.sTooltips.checked })) els.sTooltips.checked = state.tooltips;
 });
+els.sMcp.addEventListener('change', () => {
+    if (!send({ action: 'setMcp', value: els.sMcp.checked })) els.sMcp.checked = !!(state.mcp && state.mcp.enabled);
+});
+
+async function copyText(text) {
+    // Clipboard API needs a secure page; a phone on http://<lan ip> isn't one
+    try {
+        await navigator.clipboard.writeText(text);
+    } catch {
+        const area = document.createElement('textarea');
+        area.value = text;
+        document.body.appendChild(area);
+        area.select();
+        document.execCommand('copy');
+        area.remove();
+    }
+}
+
+function mcpSetup(mcp) {
+    const url = `http://127.0.0.1:${mcp.port}/mcp`;
+    return {
+        claude: `claude mcp add --transport http --scope user packetspy ${url} --header "Authorization: Bearer ${mcp.token}"`,
+        cursor: JSON.stringify({ mcpServers: { packetspy: { url, headers: { Authorization: `Bearer ${mcp.token}` } } } }, null, 2),
+    };
+}
+
+function renderMcp() {
+    const mcp = state.mcp;
+    const box = els.mcp;
+    els.sMcp.checked = !!(mcp && mcp.enabled);
+    els.sMcp.disabled = !mcp || !mcp.allowedHere;
+    box.replaceChildren();
+    if (!mcp) { box.hidden = true; return; }
+    const para = (text, cls) => {
+        const p = document.createElement('p');
+        p.textContent = text;
+        if (cls) p.className = cls;
+        box.appendChild(p);
+        return p;
+    };
+    if (!mcp.allowedHere) {
+        box.hidden = false;
+        para('Only the PC running Minecraft can change this setting.');
+        return;
+    }
+    if (!mcp.enabled) { box.hidden = true; return; }
+    box.hidden = false;
+    if (mcp.error) { para(mcp.error, 'bad'); return; }
+    if (!mcp.running || !mcp.token) { para('Starting…'); return; }
+    para(`Running on http://127.0.0.1:${mcp.port}/mcp, this PC only. PacketSpy keeps the last 5,000 packets for the AI while this is on, even with this page closed.`, 'ok');
+    const setup = mcpSetup(mcp);
+    for (const [key, title, button] of [['claude', 'Claude Code: run in a terminal', 'Copy command'], ['cursor', 'Cursor: add to ~/.cursor/mcp.json', 'Copy JSON']]) {
+        const wrap = document.createElement('div');
+        const label = document.createElement('label');
+        label.textContent = title;
+        const pre = document.createElement('pre');
+        pre.textContent = setup[key];
+        const copy = document.createElement('button');
+        copy.className = 'btn';
+        copy.type = 'button';
+        copy.textContent = button;
+        copy.addEventListener('click', async () => {
+            await copyText(setup[key]);
+            copy.textContent = 'Copied';
+            setTimeout(() => { copy.textContent = button; }, 1200);
+        });
+        const btns = document.createElement('div');
+        btns.className = 'row-btns';
+        btns.appendChild(copy);
+        wrap.append(label, pre, btns);
+        box.appendChild(wrap);
+    }
+    para('The token works like a password: anyone with it can read your packets from this PC. Don\'t share it.');
+    const btns = document.createElement('div');
+    btns.className = 'row-btns';
+    const fresh = document.createElement('button');
+    fresh.className = 'btn';
+    fresh.type = 'button';
+    fresh.textContent = 'New token';
+    fresh.title = 'Make a new token. AI tools set up with the old one stop working until you add them again';
+    fresh.addEventListener('click', () => {
+        if (confirm('Make a new token? AI tools set up with the old one stop working until you set them up again.')) send({ action: 'newMcpToken' });
+    });
+    btns.appendChild(fresh);
+    box.appendChild(btns);
+}
+
 els.sStack.addEventListener('change', () => {
     state.stack = els.sStack.checked;
     state.lastKey = null;

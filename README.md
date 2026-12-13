@@ -76,6 +76,9 @@ src/client/java/org/ander507/packetspy/
   client/PacketSerializer.java         Reflection: any object → JSON (fields, records, lists, maps), with size limits
   client/NameTable.java                Turns obfuscated names (class_1234, field_5678, comp_9012) into readable ones
   client/PacketSpyConfig.java          Reads/writes config/packetspy.json
+  client/McpServer.java                Opt-in MCP server for AI tools (127.0.0.1 only, token, read-only)
+  client/McpTools.java                 The MCP tools: overview, search, get packet, problems, item UUIDs
+  client/PacketHistory.java            The last 5,000 packets, kept for MCP while it is on
 
 src/compat/<name>/java/org/ander507/packetspy/client/compat/Compat.java
   One small class per API generation, chosen by the target in versions.json:
@@ -132,10 +135,29 @@ Packets arrive in batches (a JSON array):
 { "action": "toggleMovement", "value": false }
 { "action": "silencePacket", "packetName": "keep_alive" }
 { "action": "unsilencePacket", "packetName": "keep_alive" }
+{ "action": "setMcp", "value": true }                   // only from a page on this PC
+{ "action": "newMcpToken" }                             // only from a page on this PC
 ```
+The config message also has `"mcp": {allowedHere, enabled, running, port, error?, token?}`; `token` is only sent to a page on this PC.
 After a change the mod saves the config and broadcasts a new `config` message to every open page.
 
 A muted name matches the packet id, the readable class name (full or simple), or the raw class name.
+
+---
+
+## MCP server for AI tools (opt-in)
+
+Off by default. When it is turned on in the page's settings, the mod serves MCP (Streamable HTTP) at `http://127.0.0.1:8889/mcp`, so Claude Code, Cursor or any other MCP app on this PC can read captured packets. The settings panel shows the setup command:
+
+```
+claude mcp add --transport http --scope user packetspy http://127.0.0.1:8889/mcp --header "Authorization: Bearer <token>"
+```
+
+* **Who can use it**: it listens on 127.0.0.1 only, even with `allowLanAccess` on. Every request needs `Authorization: Bearer <token>`. Requests with an `Origin` header (web pages) or a `Host` other than 127.0.0.1/localhost (DNS rebinding) get 403. Only a page opened on this PC sees the token or can change the setting.
+* **Read-only tools**: `packet_overview`, `search_packets` (text or regex, name, direction, paging by sequence number), `get_packet` (full text restored, byte arrays as hex on request, big packets in 80,000-character pages), `find_problems` (disconnect/kick reasons, values PacketSpy could not read, skipped packets), `item_uuids` (UUIDs in item custom data, recorded as packets arrive, so also from packets no longer kept; a UUID in two slots of one inventory at the same time, or twice in one packet, is flagged as a possible dupe. Slots come from `container_set_content`, `container_set_slot` and `set_player_inventory`). Nothing sends packets or acts in game.
+* While it is on, the mod captures packets even with no page open and keeps the last 5,000 (`PacketHistory`). Muted packets are not captured.
+* Protocol: answers both `2026-07-28` (no handshake, `server/discover`) and older clients that send `initialize` (`2025-11-25`, `2025-06-18`, `2025-03-26`). JSON responses only; no sessions, no server-to-client stream (GET is 405).
+* Items in packet data show as `{"item": "1 minecraft:diamond_sword", "components": "{...}"}` (the item's changes from its defaults, which hold custom data), and item lists are not cut at 32 (up to 128, so a whole inventory shows).
 
 ---
 
@@ -148,6 +170,9 @@ A muted name matches the packet id, the readable class name (full or simple), or
 | `httpServerPort` | `8888` | Port of the web page |
 | `webSocketPort` | `8887` | Port of the packet stream (filled into the page automatically) |
 | `allowLanAccess` | `false` | `false`: only this PC can connect. `true`: listen on all interfaces so a phone on the same network can open the page |
+| `mcpEnabled` | `false` | Run the MCP server for AI tools (switch in the web page's settings) |
+| `mcpPort` | `8889` | Port of the MCP server, always on 127.0.0.1 |
+| `mcpToken` | `""` | Secret AI tools must send; made when MCP is first turned on. Treat it like a password |
 
 A broken file is left untouched and defaults are used for that session; the game does not crash.
 

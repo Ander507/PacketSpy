@@ -31,6 +31,11 @@ public class PacketSpyConfig {
     public static int webSocketPort = 8887;
     /** When false the web UI is only reachable from this PC. Set to true to open it from a phone on the same network. */
     public static boolean allowLanAccess = false;
+    /** Opt-in: lets AI tools (Claude Code, Cursor, ...) read captured packets over MCP, on this PC only. */
+    public static volatile boolean mcpEnabled = false;
+    public static int mcpPort = 8889;
+    /** Secret the AI tool must send; made when MCP is first turned on. */
+    public static volatile String mcpToken = "";
 
     public static void load() {
         if (Files.exists(CONFIG_FILE)) {
@@ -47,10 +52,14 @@ public class PacketSpyConfig {
                     httpServerPort = validPort(data.httpServerPort, 8888);
                     webSocketPort = validPort(data.webSocketPort, 8887);
                     allowLanAccess = data.allowLanAccess;
+                    mcpEnabled = data.mcpEnabled;
+                    mcpPort = validPort(data.mcpPort, 8889);
+                    mcpToken = data.mcpToken == null ? "" : data.mcpToken.trim();
                 }
             } catch (Exception e) {
                 // Broken JSON must not crash the game; keep the file so the user can fix it
-                PacketspyClient.LOGGER.error("Failed to load config/packetspy.json, using defaults", e);
+                // Only the error type: the message could quote the file, which holds the MCP token
+                PacketspyClient.LOGGER.error("Failed to load config/packetspy.json ({}), using defaults", e.getClass().getSimpleName());
                 return;
             }
         }
@@ -68,6 +77,9 @@ public class PacketSpyConfig {
             data.httpServerPort = httpServerPort;
             data.webSocketPort = webSocketPort;
             data.allowLanAccess = allowLanAccess;
+            data.mcpEnabled = mcpEnabled;
+            data.mcpPort = mcpPort;
+            data.mcpToken = mcpToken;
             GSON.toJson(data, writer);
         } catch (IOException e) {
             PacketspyClient.LOGGER.error("Failed to save config", e);
@@ -86,5 +98,8 @@ public class PacketSpyConfig {
         int httpServerPort = 8888;
         int webSocketPort = 8887;
         boolean allowLanAccess = false;
+        boolean mcpEnabled = false;
+        int mcpPort = 8889;
+        String mcpToken = "";
     }
 }
