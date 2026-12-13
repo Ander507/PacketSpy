@@ -13,7 +13,7 @@ This README is the main reference for the project, written so that a person or a
 | | |
 |---|---|
 | Mod id | `packetspy` (client only, `"environment": "client"`) |
-| Version | `2.4` (`mod_version` in `gradle.properties`) |
+| Version | `2.5` (`mod_version` in `gradle.properties`) |
 | Minecraft | 1.21 – 1.21.11 and 26.1 – 26.3, one jar per version range |
 | Loader / API | Fabric Loader + Fabric API |
 | Java | 21 for the 1.21.x jars, 25 for the 26.x jars |
@@ -217,11 +217,11 @@ gradlew verifyJar -Ptarget=26.1-26.2 -Pmc=26.2   rem binary check of release\<ja
 
 | Jar | Minecraft | Why a new jar starts here |
 |---|---|---|
-| `PacketSpy-2.4+mc1.21-1.21.8.jar` | 1.21 – 1.21.8 | |
-| `PacketSpy-2.4+mc1.21.9-1.21.10.jar` | 1.21.9 – 1.21.10 | Key bindings use registered `KeyMapping.Category` objects |
-| `PacketSpy-2.4+mc1.21.11.jar` | 1.21.11 | Mojang renamed `ResourceLocation` to `Identifier` |
-| `PacketSpy-2.4+mc26.1-26.2.jar` | 26.1 – 26.2 | No more obfuscation, Java 25, Fabric API renamed to Mojang names (`KeyMappingHelper`) |
-| `PacketSpy-2.4+mc26.3.jar` | 26.3 | GLFW replaced by SDL: key codes changed (`InputConstants.KEY_F12` is 301 before, 69 in 26.3) |
+| `PacketSpy-2.5+mc1.21-1.21.8.jar` | 1.21 – 1.21.8 | |
+| `PacketSpy-2.5+mc1.21.9-1.21.10.jar` | 1.21.9 – 1.21.10 | Key bindings use registered `KeyMapping.Category` objects |
+| `PacketSpy-2.5+mc1.21.11.jar` | 1.21.11 | Mojang renamed `ResourceLocation` to `Identifier` |
+| `PacketSpy-2.5+mc26.1-26.2.jar` | 26.1 – 26.2 | No more obfuscation, Java 25, Fabric API renamed to Mojang names (`KeyMappingHelper`) |
+| `PacketSpy-2.5+mc26.3.jar` | 26.3 | GLFW replaced by SDL: key codes changed (`InputConstants.KEY_F12` is 301 before, 69 in 26.3) |
 
 ### Readable names on 1.21.x (name table)
 

@@ -4,11 +4,11 @@ PacketSpy is built as one jar per range of Minecraft versions. Pick the jar whos
 
 | Jar | Minecraft versions | Java |
 |-----|--------------------|------|
-| `PacketSpy-2.4+mc1.21-1.21.8.jar` | 1.21, 1.21.1, 1.21.2, 1.21.3, 1.21.4, 1.21.5, 1.21.6, 1.21.7, 1.21.8 | 21+ |
-| `PacketSpy-2.4+mc1.21.9-1.21.10.jar` | 1.21.9, 1.21.10 | 21+ |
-| `PacketSpy-2.4+mc1.21.11.jar` | 1.21.11 | 21+ |
-| `PacketSpy-2.4+mc26.1-26.2.jar` | 26.1, 26.1.1, 26.1.2, 26.2 | 25+ |
-| `PacketSpy-2.4+mc26.3.jar` | 26.3 | 25+ |
+| `PacketSpy-2.5+mc1.21-1.21.8.jar` | 1.21, 1.21.1, 1.21.2, 1.21.3, 1.21.4, 1.21.5, 1.21.6, 1.21.7, 1.21.8 | 21+ |
+| `PacketSpy-2.5+mc1.21.9-1.21.10.jar` | 1.21.9, 1.21.10 | 21+ |
+| `PacketSpy-2.5+mc1.21.11.jar` | 1.21.11 | 21+ |
+| `PacketSpy-2.5+mc26.1-26.2.jar` | 26.1, 26.1.1, 26.1.2, 26.2 | 25+ |
+| `PacketSpy-2.5+mc26.3.jar` | 26.3 | 25+ |
 
 All jars need Fabric Loader and Fabric API. Each jar refuses to load on a version it was not built for, so the game tells you if you picked the wrong one.
 

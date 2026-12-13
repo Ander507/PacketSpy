@@ -1,5 +1,17 @@
 # Changelog
 
+## Version 2.5 - Full Data and AI Tools
+
+### New
+*   **See the whole packet**: long text (dialogs, books, big chat messages) is no longer cut at 2,000 characters. Open a packet and click **Show full text**; up to 100,000 characters load by themselves. Copy JSON and Export now contain the full text too.
+*   **Byte data viewer**: byte arrays (map pixels, chunk data) can be shown as a hex dump, or as hex inside the JSON.
+*   **Item UUIDs in tooltips**: in game, an item's tooltip shows the UUIDs plugins store in its hidden custom data (anti-dupe IDs and similar). F3+H also shows the custom data itself. Switch: Settings > Item data in tooltips.
+*   **Item details in packets**: items now show their components (custom name, enchantments, custom data) instead of just `1 minecraft:diamond_sword`, whole inventories are shown instead of the first 32 slots, and equipment shows as slot + item.
+*   **Deep inspection** (contributed by johnaqu1no): show nested data such as bundles and entity metadata in full. Off by default because busy servers send much more data with it.
+*   **AI tools (MCP), opt-in**: let Claude Code, Cursor or other MCP apps on your PC read the captured packets: search packets, read one in full, list kick reasons and unreadable data, and find item UUIDs that sit in two inventory slots at once (possible duplicated items). Off by default; turn it on in Settings > AI tools, which shows the setup command to copy.
+    *   Only reachable from your own PC, needs a secret token, and websites cannot use it. It can only read packets: it cannot send packets or do anything in game.
+    *   The packet data the AI reads is sent to that AI's provider, so only turn it on when you want that.
+
 ## Version 2.4 - Multi-Version Update
 
 ### New
