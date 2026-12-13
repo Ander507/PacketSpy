@@ -16,6 +16,12 @@ Long text in a packet (e.g. a `show_dialog` body of 571,667 chars) was cut to 2,
 * Not covered: unknown plugin-channel data. The game itself drops those bytes (`DiscardedPayload` keeps only the channel id) before PacketSpy sees the packet; getting them would mean reading the raw network stream.
 * Full text up to 100,000 chars in total loads by itself when a packet is opened; bigger values keep the button.
 
+## Follow-up: item data in tooltips
+* `ItemTooltip` (Fabric `ItemTooltipCallback`) shows UUIDs found in an item's custom data (`ItemDataScan`: text UUIDs and the four-int form, with the key they sit under); F3+H also shows the custom data. Setting `itemTooltips` (default on) and a switch in the web page.
+* `ItemStack.get(component)` is looked up by name at startup: `get` (26.x), `method_58694` (1.21.5+), `method_57824` (1.21-1.21.4), confirmed from the Yarn mappings; never by shape (`remove` has the same one).
+* Checked: `check_versions.bat` all 17 versions OK; real game start (`prodClient`, title screen) logs the right name on 1.21.4, 1.21.8 and 26.3. Not checked: hovering an item with custom data in game.
+* Next planned: an opt-in MCP server in the mod (localhost + token, read-only tools: search/list/get packets, stats, errors, item UUIDs with duplicates).
+
 ## Verified
 * `gradlew build` (default target) passes.
 * Scratch Java check (not in the repo, there is no test setup on this commit): all checks pass with deep inspection off (4 values cut at 2,000) and on (1 value cut at 8,000): paths for fields, lists, maps and toString values; store eviction.

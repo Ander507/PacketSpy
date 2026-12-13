@@ -42,6 +42,8 @@ public class PacketspyClient implements ClientModInitializer {
         httpServer.start(bindAddress(httpPort), webSocketPort);
         logLanAddresses(httpPort);
 
+        ItemTooltip.register();
+
         KeyMapping openWebUIKey = Compat.registerKey("key.packetspy.open_web_ui", InputConstants.KEY_F12);
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {

@@ -429,6 +429,10 @@ button, input { font: inherit; color: inherit; }
         <input type="checkbox" id="s-deep">
     </label>
     <label class="switch">
+        <span>Item data in tooltips<small>In game, show UUIDs from an item's hidden custom data (plugins use them to spot dupes). F3+H shows all of it</small></span>
+        <input type="checkbox" id="s-tooltips" checked>
+    </label>
+    <label class="switch">
         <span>Group repeats<small>Merge identical packets in a row into one line</small></span>
         <input type="checkbox" id="s-stack" checked>
     </label>
@@ -476,7 +480,7 @@ const els = {
     dCut: $('d-cut'), dCutText: $('d-cut-text'), dFull: $('d-full'),
     dBytes: $('d-bytes'), dBytesText: $('d-bytes-text'), dLoadBytes: $('d-load-bytes'), dHex: $('d-hex'),
     count: $('count'), note: $('note'),
-    sMove: $('s-move'), sDeep: $('s-deep'), sStack: $('s-stack'), sTheme: $('s-theme'), muteForm: $('mute-form'), muteInput: $('mute-input'), muted: $('muted'),
+    sMove: $('s-move'), sDeep: $('s-deep'), sTooltips: $('s-tooltips'), sStack: $('s-stack'), sTheme: $('s-theme'), muteForm: $('mute-form'), muteInput: $('mute-input'), muted: $('muted'),
 };
 
 const state = {
@@ -488,6 +492,7 @@ const state = {
     stack: true,
     movement: true,
     deep: false,
+    tooltips: true,
     muted: [],
     filter: { text: '', regex: null, cat: 'all', in: true, out: true },
     selected: null,
@@ -542,6 +547,8 @@ function handle(m) {
         state.movement = !!m.logPlayerMovementPackets;
         state.deep = !!m.deepInspection;
         els.sDeep.checked = state.deep;
+        state.tooltips = m.itemTooltips !== false;
+        els.sTooltips.checked = state.tooltips;
         state.muted = Array.isArray(m.silencedPackets) ? m.silencedPackets : [];
         els.sMove.checked = state.movement;
         renderMuted();
@@ -1279,6 +1286,9 @@ els.sMove.addEventListener('change', () => {
 });
 els.sDeep.addEventListener('change', () => {
     if (!send({ action: 'toggleDeepInspection', value: els.sDeep.checked })) els.sDeep.checked = state.deep;
+});
+els.sTooltips.addEventListener('change', () => {
+    if (!send({ action: 'toggleItemTooltips', value: els.sTooltips.checked })) els.sTooltips.checked = state.tooltips;
 });
 els.sStack.addEventListener('change', () => {
     state.stack = els.sStack.checked;

@@ -255,6 +255,12 @@ public class PacketSpyServer extends WebSocketServer {
                         changed = true;
                     }
                 }
+                case "toggleItemTooltips" -> {
+                    if (json.has("value")) {
+                        PacketSpyConfig.itemTooltips = json.get("value").getAsBoolean();
+                        changed = true;
+                    }
+                }
                 case "silencePacket" -> {
                     if (json.has("packetName")) {
                         String packetName = json.get("packetName").getAsString().trim();
@@ -320,6 +326,7 @@ public class PacketSpyServer extends WebSocketServer {
         state.addProperty("type", "config");
         state.addProperty("logPlayerMovementPackets", PacketSpyConfig.logPlayerMovementPackets);
         state.addProperty("deepInspection", PacketSpyConfig.deepInspection);
+        state.addProperty("itemTooltips", PacketSpyConfig.itemTooltips);
         state.add("silencedPackets", GSON.toJsonTree(PacketSpyConfig.silencedPackets));
         return GSON.toJson(state);
     }

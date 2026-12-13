@@ -25,6 +25,8 @@ public class PacketSpyConfig {
     public static volatile boolean logPlayerMovementPackets = true;
     /** Serialize nested data (bundles, entity metadata) in full. Off by default because it makes busy servers send far more data. */
     public static volatile boolean deepInspection = false;
+    /** Show UUIDs from an item's custom data in its tooltip (and the custom data itself with F3+H). */
+    public static volatile boolean itemTooltips = true;
     public static int httpServerPort = 8888;
     public static int webSocketPort = 8887;
     /** When false the web UI is only reachable from this PC. Set to true to open it from a phone on the same network. */
@@ -41,6 +43,7 @@ public class PacketSpyConfig {
                     }
                     logPlayerMovementPackets = data.logPlayerMovementPackets;
                     deepInspection = data.deepInspection;
+                    itemTooltips = data.itemTooltips;
                     httpServerPort = validPort(data.httpServerPort, 8888);
                     webSocketPort = validPort(data.webSocketPort, 8887);
                     allowLanAccess = data.allowLanAccess;
@@ -61,6 +64,7 @@ public class PacketSpyConfig {
             data.silencedPackets = new ArrayList<>(silencedPackets);
             data.logPlayerMovementPackets = logPlayerMovementPackets;
             data.deepInspection = deepInspection;
+            data.itemTooltips = itemTooltips;
             data.httpServerPort = httpServerPort;
             data.webSocketPort = webSocketPort;
             data.allowLanAccess = allowLanAccess;
@@ -78,6 +82,7 @@ public class PacketSpyConfig {
         List<String> silencedPackets = new ArrayList<>();
         boolean logPlayerMovementPackets = true;
         boolean deepInspection = false;
+        boolean itemTooltips = true;
         int httpServerPort = 8888;
         int webSocketPort = 8887;
         boolean allowLanAccess = false;
