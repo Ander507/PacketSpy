@@ -39,3 +39,10 @@ Long text in a packet (e.g. a `show_dialog` body of 571,667 chars) was cut to 2,
 ## Not done
 * Not tested in the real game, and not built for the other versions (`check_versions.bat`).
 * Still capped: depth, list length and node count (raised by the deep inspection switch from PR #1).
+
+## Release 2.5 (prepared 2026-12-13)
+* `mod_version=2.5`, CHANGELOG section "Version 2.5 - Full Data and AI Tools", jar names in README and SUPPORTED_VERSIONS updated. Commit `37dfaa8`, not pushed yet when written.
+* `build_release.bat` built the five jars into `release\` (ignored by git): `PacketSpy-2.5+mc1.21-1.21.8.jar`, `...mc1.21.9-1.21.10.jar`, `...mc1.21.11.jar`, `...mc26.1-26.2.jar`, `...mc26.3.jar`; each checked for version, Minecraft range and the new classes.
+* Next (owner): upload to Modrinth, one version per jar (Fabric, Fabric API required, the game versions from `versions.json`), changelog from CHANGELOG.md.
+* Note: the dropped AI-helper work (`44b806f`) also used 2.5; it was never on `master` after the reset.
+
