@@ -11,6 +11,11 @@ Long text in a packet (e.g. a `show_dialog` body of 571,667 chars) was cut to 2,
 * `PacketSpyServer`: packet messages carry `cuts`; new action `getFullText {req, ids}` answers `{type: "fullText", req, texts: {id: text|null}}` (at most 10,000 ids per request).
 * `index.html`: details panel shows "A long value is shortened here" plus a **Show full text** button; Copy JSON and Export load the full text first and say when some text is no longer kept.
 
+## Follow-up: bytes and auto-load
+* Byte arrays (`byte[]` fields: chunk/light data, map pixels, mod packets) are kept in a second `FullTextStore` (16 MB, apart so chunk data can't push out text); cuts with `"kind": "bytes"`; `getFullText` also takes `bytes: [ids]` and answers base64. Page: "Show bytes", a hex dump view (first 1 MB per array) and a JSON view with the bytes as hex.
+* Not covered: unknown plugin-channel data. The game itself drops those bytes (`DiscardedPayload` keeps only the channel id) before PacketSpy sees the packet; getting them would mean reading the raw network stream.
+* Full text up to 100,000 chars in total loads by itself when a packet is opened; bigger values keep the button.
+
 ## Verified
 * `gradlew build` (default target) passes.
 * Scratch Java check (not in the repo, there is no test setup on this commit): all checks pass with deep inspection off (4 values cut at 2,000) and on (1 value cut at 8,000): paths for fields, lists, maps and toString values; store eviction.

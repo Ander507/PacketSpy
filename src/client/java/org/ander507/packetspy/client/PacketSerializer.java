@@ -26,8 +26,8 @@ import net.minecraft.network.protocol.Packet;
  * Output is capped (depth, list length, string length, total size) so huge packets such as
  * registries or tags can't flood the web UI. Deep inspection raises the caps so bundles, entity
  * metadata and other nested data show in full, at the cost of much bigger messages.
- * The full text of every shortened string is kept in a {@link FullTextStore}, and its place in the JSON
- * is listed in {@link Result#cuts()}, so the page can fetch it when someone wants to see all of it.
+ * The full text of every shortened string, and every byte array, is kept in a {@link FullTextStore},
+ * and its place in the JSON is listed in {@link Result#cuts()}, so the page can fetch it on request.
  */
 @Environment(EnvType.CLIENT)
 final class PacketSerializer {
@@ -70,25 +70,28 @@ final class PacketSerializer {
     /**
      * The packet as JSON, plus one entry per shortened string: {@code {"id": 12, "length": 571667,
      * "path": ["dialog", "body", 0, "contents"]}}. The path is the keys and list indexes from the root of
-     * {@code data} to the shortened string; id is 0 when the text was too big to keep.
+     * {@code data} to the shortened string; id is 0 when the text was too big to keep. Byte arrays are
+     * listed the same way with {@code "kind": "bytes"} (length in bytes); in data they stay "byte[N]".
      */
     record Result(JsonObject data, JsonArray cuts) {
     }
 
     private final Limits limits;
     private final FullTextStore store;
+    private final FullTextStore byteStore;
     private final Deque<JsonElement> path = new ArrayDeque<>();
     private final JsonArray cuts = new JsonArray();
     private int nodes;
 
-    private PacketSerializer(Limits limits, FullTextStore store) {
+    private PacketSerializer(Limits limits, FullTextStore store, FullTextStore byteStore) {
         this.limits = limits;
         this.store = store;
+        this.byteStore = byteStore;
     }
 
-    /** store may be null: shortened text is then not kept. */
-    static Result serialize(Object packet, FullTextStore store) {
-        PacketSerializer serializer = new PacketSerializer(PacketSpyConfig.deepInspection ? DEEP : NORMAL, store);
+    /** Either store may be null: shortened text or byte arrays are then not kept. */
+    static Result serialize(Object packet, FullTextStore store, FullTextStore byteStore) {
+        PacketSerializer serializer = new PacketSerializer(PacketSpyConfig.deepInspection ? DEEP : NORMAL, store, byteStore);
         JsonObject data = serializer.object(packet, 0);
         return new Result(data, serializer.cuts);
     }
@@ -144,7 +147,21 @@ final class PacketSerializer {
     private JsonElement array(Object array, int depth) {
         int length = Array.getLength(array);
         Class<?> component = array.getClass().getComponentType();
-        if (component == byte.class || depth >= limits.depth() || (component.isPrimitive() && length > limits.items())) {
+        if (component == byte.class) {
+            byte[] bytes = (byte[]) array;
+            if (bytes.length > 0) {
+                JsonObject entry = new JsonObject();
+                entry.addProperty("kind", "bytes");
+                entry.addProperty("id", byteStore == null ? 0 : byteStore.put(bytes));
+                entry.addProperty("length", bytes.length);
+                JsonArray where = new JsonArray();
+                path.forEach(where::add);
+                entry.add("path", where);
+                cuts.add(entry);
+            }
+            return new JsonPrimitive("byte[" + bytes.length + "]");
+        }
+        if (depth >= limits.depth() || (component.isPrimitive() && length > limits.items())) {
             return new JsonPrimitive(component.getSimpleName() + "[" + length + "]");
         }
         JsonArray json = new JsonArray();

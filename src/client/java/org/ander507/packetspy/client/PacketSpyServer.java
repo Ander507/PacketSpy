@@ -10,6 +10,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
@@ -45,6 +46,8 @@ public class PacketSpyServer extends WebSocketServer {
     private final int httpPort;
     /** Full text of values that were shortened in packet messages, for the page's "Show full text". */
     private final FullTextStore fullTexts = new FullTextStore(FullTextStore.DEFAULT_MAX_CHARS);
+    /** Byte arrays from packets, for the page's "Show bytes". Kept apart so chunk data can't push out text. */
+    private final FullTextStore fullBytes = new FullTextStore(FullTextStore.DEFAULT_MAX_BYTES);
     /** Most ids one getFullText request may ask for (an export of many packets asks for all of theirs). */
     private static final int MAX_FULL_TEXT_IDS = 10_000;
 
@@ -139,7 +142,7 @@ public class PacketSpyServer extends WebSocketServer {
         json.addProperty("class", className);
         json.addProperty("time", captured.time());
         try {
-            PacketSerializer.Result result = PacketSerializer.serialize(packet, fullTexts);
+            PacketSerializer.Result result = PacketSerializer.serialize(packet, fullTexts, fullBytes);
             json.add("data", result.data());
             if (!result.cuts().isEmpty()) json.add("cuts", result.cuts());
         } catch (Throwable t) {
@@ -228,6 +231,7 @@ public class PacketSpyServer extends WebSocketServer {
             clients.set(0);
             queue.clear();
             fullTexts.clear();
+            fullBytes.clear();
         }
         PacketspyClient.LOGGER.info("Web UI disconnected: {}", conn.getRemoteSocketAddress());
     }
@@ -278,8 +282,9 @@ public class PacketSpyServer extends WebSocketServer {
     }
 
     /**
-     * Answers {"action":"getFullText","req":1,"ids":[12,13]} with {"type":"fullText","req":1,"texts":{"12":"..."}}.
-     * An id whose text was dropped (or never kept) maps to null. Any viewer of the page may ask: it is the
+     * Answers {"action":"getFullText","req":1,"ids":[12,13],"bytes":[4]} with
+     * {"type":"fullText","req":1,"texts":{"12":"..."},"bytes":{"4":"<base64>"}}.
+     * An id whose value was dropped (or never kept) maps to null. Any viewer of the page may ask: it is the
      * same packet data the page already gets, only not shortened.
      */
     private void sendFullText(WebSocket conn, JsonObject json) {
@@ -296,6 +301,17 @@ public class PacketSpyServer extends WebSocketServer {
             }
         }
         reply.add("texts", texts);
+        JsonObject bytes = new JsonObject();
+        if (json.has("bytes") && json.get("bytes").isJsonArray()) {
+            int count = 0;
+            for (JsonElement element : json.getAsJsonArray("bytes")) {
+                if (count++ >= MAX_FULL_TEXT_IDS) break;
+                long id = element.getAsLong();
+                byte[] value = fullBytes.getBytes(id);
+                bytes.addProperty(Long.toString(id), value == null ? null : Base64.getEncoder().encodeToString(value));
+            }
+        }
+        reply.add("bytes", bytes);
         if (conn.isOpen()) conn.send(GSON.toJson(reply));
     }
 

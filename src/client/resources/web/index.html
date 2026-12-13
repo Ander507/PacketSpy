@@ -261,6 +261,7 @@ button, input { font: inherit; color: inherit; }
 .j-num { color: var(--out); }
 .j-lit { color: var(--dim); font-style: italic; }
 .json { color: var(--dim); }
+.json.hex { white-space: pre; word-break: normal; color: var(--ink); }
 
 /* ---- Footer ---- */
 .foot {
@@ -406,6 +407,7 @@ button, input { font: inherit; color: inherit; }
                 </button>
             </div>
             <p class="cut" id="d-cut" hidden><span id="d-cut-text"></span><button class="btn" id="d-full">Show full text</button></p>
+            <p class="cut" id="d-bytes" hidden><span id="d-bytes-text"></span><button class="btn" id="d-load-bytes">Show bytes</button><button class="btn" id="d-hex" hidden>Hex view</button></p>
         </header>
         <pre class="json" id="d-json"></pre>
     </aside>
@@ -472,6 +474,7 @@ const els = {
     details: $('details'), dName: $('d-name'), dMeta: $('d-meta'), dClass: $('d-class'), dJson: $('d-json'),
     dCopy: $('d-copy'), dMute: $('d-mute'), dClose: $('d-close'),
     dCut: $('d-cut'), dCutText: $('d-cut-text'), dFull: $('d-full'),
+    dBytes: $('d-bytes'), dBytesText: $('d-bytes-text'), dLoadBytes: $('d-load-bytes'), dHex: $('d-hex'),
     count: $('count'), note: $('note'),
     sMove: $('s-move'), sDeep: $('s-deep'), sStack: $('s-stack'), sTheme: $('s-theme'), muteForm: $('mute-form'), muteInput: $('mute-input'), muted: $('muted'),
 };
@@ -545,7 +548,7 @@ function handle(m) {
         rebuildView();
     } else if (m.type === 'fullText') {
         const done = fullTextWaiting.get(m.req);
-        if (done) done(m.texts && typeof m.texts === 'object' ? m.texts : {});
+        if (done) done(m);
     } else if (m.type === 'dropped') {
         note(`Skipped ${m.count.toLocaleString()} packets that arrived faster than PacketSpy could send them`);
     } else if (m.type === 'packet') {
@@ -872,6 +875,7 @@ function updateCount() {
 // ---------------------------------------------------------------- details
 function select(p) {
     state.selected = p;
+    state.hexView = false;
     els.details.hidden = false;
     els.dName.textContent = p.name;
     els.dMeta.textContent = '';
@@ -880,29 +884,40 @@ function select(p) {
     dir.textContent = p.dir === 'in' ? 'From the server' : 'Sent to the server';
     els.dMeta.append(dir, `, ${clock(p.time)}` + (p.count > 1 ? `, seen ${p.count.toLocaleString()} times in a row` : ''));
     els.dClass.textContent = p.cls;
-    renderJson(els.dJson, p.data);
+    renderDetailsBody(p);
     renderCutNote(p);
     schedule();
+    // Small enough to just fetch: no need to make people click for it
+    const pending = pendingCuts(p, 'text');
+    if (!p.autoLoaded && pending.length && pending.reduce((n, c) => n + (c.length || 0), 0) <= AUTO_LOAD_CHARS) {
+        p.autoLoaded = true;
+        loadFullText([p]).catch(() => { /* the button still works */ });
+    }
 }
 
-// ---------------------------------------------------------------- full text of shortened values
-// The mod shortens long text to 2,000 chars in the live stream and keeps the full text for a while.
-// Each packet lists where its shortened values are (p.cuts: id, length, path); these ask for them.
+// ---------------------------------------------------------------- full text of shortened values, bytes
+// The mod shortens long text to 2,000 chars (8,000 with deep inspection) and sends byte arrays only as
+// "byte[N]", but keeps both for a while. Each packet lists where they are (p.cuts: id, length, path,
+// kind "bytes" for byte arrays); these ask the mod for them and put them back into p.data.
 let fullTextReq = 0;
 const fullTextWaiting = new Map();
 const FULL_TEXT_IDS_PER_REQUEST = 5000;   // the mod answers at most 10,000 ids per request
+const AUTO_LOAD_CHARS = 100000;           // full text up to this size loads when the packet is opened
+const HEX_VIEW_MAX = 1 << 20;             // the hex view shows at most 1 MB per array (Copy JSON has all)
 
-function requestFullText(ids) {
+function requestFullText(ids, bytes) {
     return new Promise((resolve, reject) => {
         if (!ws || ws.readyState !== WebSocket.OPEN) { reject(new Error('not connected')); return; }
         const req = ++fullTextReq;
         const timer = setTimeout(() => { fullTextWaiting.delete(req); reject(new Error('timed out')); }, 20000);
-        fullTextWaiting.set(req, (texts) => { clearTimeout(timer); fullTextWaiting.delete(req); resolve(texts); });
-        ws.send(JSON.stringify({ action: 'getFullText', req, ids }));
+        fullTextWaiting.set(req, (m) => { clearTimeout(timer); fullTextWaiting.delete(req); resolve(m); });
+        ws.send(JSON.stringify({ action: 'getFullText', req, ids, bytes }));
     });
 }
 
-function pendingCuts(p) { return p.cuts ? p.cuts.filter((c) => !c.gone) : []; }
+const kindOf = (c) => (c.kind === 'bytes' ? 'bytes' : 'text');
+function pendingCuts(p, kind) { return p.cuts ? p.cuts.filter((c) => !c.gone && !c.loaded && kindOf(c) === kind) : []; }
+function goneCuts(p, kind) { return p.cuts ? p.cuts.filter((c) => c.gone && kindOf(c) === kind) : []; }
 
 function setAtPath(data, path, text) {
     let node = data;
@@ -916,49 +931,127 @@ function setAtPath(data, path, text) {
     return true;
 }
 
-/** Puts the full text into the packets' data. Throws if Minecraft can't be reached. */
-async function loadFullText(packets) {
-    const todo = packets.filter((p) => pendingCuts(p).length);
+const HEX = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'));
+function toHex(bytes) {
+    const parts = new Array(bytes.length);
+    for (let i = 0; i < bytes.length; i++) parts[i] = HEX[bytes[i]];
+    return parts.join('');
+}
+function fromBase64(text) {
+    const raw = atob(text);
+    const bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    return bytes;
+}
+
+/**
+ * Puts the full text (and, with bytes, the byte arrays as hex) into the packets' data.
+ * Throws if Minecraft can't be reached.
+ */
+async function loadFullText(packets, { bytes = false } = {}) {
+    const kinds = bytes ? ['text', 'bytes'] : ['text'];
+    const todo = packets.filter((p) => kinds.some((k) => pendingCuts(p, k).length));
     if (!todo.length) return;
-    const ids = [...new Set(todo.flatMap((p) => pendingCuts(p).map((c) => c.id)).filter((id) => id > 0))];
-    const texts = {};
-    for (let i = 0; i < ids.length; i += FULL_TEXT_IDS_PER_REQUEST) {
-        Object.assign(texts, await requestFullText(ids.slice(i, i + FULL_TEXT_IDS_PER_REQUEST)));
+    const idsOf = (kind) => [...new Set(todo.flatMap((p) => pendingCuts(p, kind).map((c) => c.id)).filter((id) => id > 0))];
+    const textIds = idsOf('text'), byteIds = bytes ? idsOf('bytes') : [];
+    const texts = {}, datas = {};
+    for (let i = 0; i < Math.max(textIds.length, byteIds.length); i += FULL_TEXT_IDS_PER_REQUEST) {
+        const m = await requestFullText(textIds.slice(i, i + FULL_TEXT_IDS_PER_REQUEST), byteIds.slice(i, i + FULL_TEXT_IDS_PER_REQUEST));
+        if (m.texts && typeof m.texts === 'object') Object.assign(texts, m.texts);
+        if (m.bytes && typeof m.bytes === 'object') Object.assign(datas, m.bytes);
     }
     for (const p of todo) {
-        const left = [];
-        for (const c of pendingCuts(p)) {
-            const text = c.id > 0 ? texts[c.id] : null;
-            if (typeof text === 'string' && Array.isArray(c.path) && setAtPath(p.data, c.path, text)) continue;
-            c.gone = true;   // dropped by the mod (it keeps the newest ~32 million chars) or never kept
-            left.push(c);
+        for (const kind of kinds) {
+            for (const c of pendingCuts(p, kind)) {
+                const found = c.id > 0 ? (kind === 'bytes' ? datas : texts)[c.id] : null;
+                if (typeof found === 'string' && Array.isArray(c.path)) {
+                    if (kind === 'text' && setAtPath(p.data, c.path, found)) { c.loaded = true; continue; }
+                    if (kind === 'bytes') {
+                        const data = fromBase64(found);
+                        if (setAtPath(p.data, c.path, toHex(data))) {
+                            c.loaded = true;
+                            (p.byteValues ||= []).push({ path: c.path, data });
+                            continue;
+                        }
+                    }
+                }
+                c.gone = true;   // dropped by the mod (it keeps only the newest) or never kept
+            }
         }
-        p.cuts = left.length ? left : null;
     }
     if (state.selected && todo.includes(state.selected)) {
-        renderJson(els.dJson, state.selected.data);
+        renderDetailsBody(state.selected);
         renderCutNote(state.selected);
     }
 }
 
 function goneCount(packets) {
-    return packets.reduce((n, p) => n + (p.cuts ? p.cuts.filter((c) => c.gone).length : 0), 0);
+    return packets.reduce((n, p) => n + goneCuts(p, 'text').length, 0);
+}
+
+function renderDetailsBody(p) {
+    const hex = !!(state.hexView && p.byteValues);
+    els.dJson.classList.toggle('hex', hex);
+    if (hex) renderHex(els.dJson, p.byteValues);
+    else renderJson(els.dJson, p.data);
+}
+
+// Classic hex dump: offset, 16 bytes in hex, the same bytes as text
+function renderHex(pre, values) {
+    const lines = [];
+    for (const { path, data } of values) {
+        lines.push(`${path.join('.') || '(root)'}  (${data.length.toLocaleString()} bytes)`);
+        const end = Math.min(data.length, HEX_VIEW_MAX);
+        for (let off = 0; off < end; off += 16) {
+            let hex = '', text = '';
+            for (let i = off; i < off + 16; i++) {
+                if (i < end) {
+                    hex += HEX[data[i]] + (i - off === 7 ? '  ' : ' ');
+                    text += data[i] >= 32 && data[i] < 127 ? String.fromCharCode(data[i]) : '.';
+                } else {
+                    hex += i - off === 7 ? '    ' : '   ';
+                }
+            }
+            lines.push(`${off.toString(16).padStart(8, '0')}  ${hex} |${text}|`);
+        }
+        if (data.length > end) lines.push(`… showing the first ${end.toLocaleString()} bytes, Copy JSON has all of them as hex`);
+        lines.push('');
+    }
+    pre.textContent = lines.join('\n');
+    pre.scrollTop = 0;
 }
 
 function renderCutNote(p) {
-    const pending = pendingCuts(p);
-    const gone = p.cuts ? p.cuts.length - pending.length : 0;
-    els.dCut.hidden = !p.cuts;
+    // Long text
+    const pending = pendingCuts(p, 'text');
+    const gone = goneCuts(p, 'text').length;
+    els.dCut.hidden = !pending.length && !gone;
     els.dFull.hidden = !pending.length;
     els.dFull.disabled = false;
     els.dFull.textContent = 'Show full text';
-    if (!p.cuts) return;
-    const longest = Math.max(...pending.map((c) => c.length || 0));
+    const longest = Math.max(0, ...pending.map((c) => c.length || 0));
     els.dCutText.textContent = pending.length
         ? (pending.length === 1
             ? `A long value is shortened here (${longest.toLocaleString()} characters in full).`
             : `${pending.length} long values are shortened here (up to ${longest.toLocaleString()} characters).`)
         : `${gone === 1 ? 'A long value' : gone + ' long values'} can't be shown in full: Minecraft no longer keeps the text. Capture the packet again and open it sooner.`;
+
+    // Byte arrays
+    const bytesPending = pendingCuts(p, 'bytes');
+    const bytesGone = goneCuts(p, 'bytes').length;
+    const loaded = p.byteValues ? p.byteValues.length : 0;
+    els.dBytes.hidden = !bytesPending.length && !bytesGone && !loaded;
+    els.dLoadBytes.hidden = !bytesPending.length;
+    els.dLoadBytes.disabled = false;
+    els.dLoadBytes.textContent = 'Show bytes';
+    els.dHex.hidden = !loaded;
+    els.dHex.textContent = state.hexView ? 'JSON view' : 'Hex view';
+    const total = bytesPending.reduce((n, c) => n + (c.length || 0), 0);
+    els.dBytesText.textContent = bytesPending.length
+        ? `Byte data: ${bytesPending.length === 1 ? '' : bytesPending.length + ' arrays, '}${total.toLocaleString()} bytes.`
+        : loaded
+            ? `Byte data is shown as hex${bytesGone ? `, ${bytesGone} ${bytesGone === 1 ? 'array is' : 'arrays are'} no longer kept by Minecraft` : ''}.`
+            : `Byte data can't be shown: Minecraft no longer keeps it. Capture the packet again and open it sooner.`;
 }
 
 els.dFull.addEventListener('click', async () => {
@@ -972,6 +1065,31 @@ els.dFull.addEventListener('click', async () => {
         note('Could not get the full text from Minecraft (not connected?)');
     }
     if (state.selected === p) renderCutNote(p);
+});
+
+els.dLoadBytes.addEventListener('click', async () => {
+    const p = state.selected;
+    if (!p) return;
+    els.dLoadBytes.disabled = true;
+    els.dLoadBytes.textContent = 'Loading…';
+    try {
+        await loadFullText([p], { bytes: true });
+        if (state.selected === p && p.byteValues) {
+            state.hexView = true;
+            renderDetailsBody(p);
+        }
+    } catch {
+        note('Could not get the bytes from Minecraft (not connected?)');
+    }
+    if (state.selected === p) renderCutNote(p);
+});
+
+els.dHex.addEventListener('click', () => {
+    const p = state.selected;
+    if (!p) return;
+    state.hexView = !state.hexView;
+    renderDetailsBody(p);
+    renderCutNote(p);
 });
 
 function closeDetails() {
@@ -1006,7 +1124,7 @@ function renderJson(pre, value) {
 els.dCopy.addEventListener('click', async () => {
     const p = state.selected;
     if (!p) return;
-    if (pendingCuts(p).length) {
+    if (pendingCuts(p, 'text').length) {
         els.dCopy.textContent = 'Loading…';
         try { await loadFullText([p]); }
         catch { note('Could not get the full text from Minecraft, copied the shortened JSON'); }
@@ -1111,7 +1229,7 @@ els.export.addEventListener('click', async () => {
     const total = packets.length;
     if (total === 0) { note('Nothing to export, no packets match the filters'); return; }
     let warning = '';
-    if (packets.some((p) => pendingCuts(p).length)) {
+    if (packets.some((p) => pendingCuts(p, 'text').length)) {
         note('Getting the full text of long values…');
         try { await loadFullText(packets); }
         catch { warning = ', long text is shortened (could not reach Minecraft)'; }
