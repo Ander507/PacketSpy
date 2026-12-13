@@ -249,6 +249,7 @@ button, input { font: inherit; color: inherit; }
 .details .cls { margin: 6px 0 0; font: 12px var(--mono); color: var(--dim); word-break: break-all; }
 .details .tools { display: flex; gap: 6px; margin-top: 12px; }
 .details .tools .icon { margin-left: auto; }
+.details .cut { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; color: var(--dim); font-size: 13px; }
 .json {
     flex: 1; margin: 0; padding: 14px 16px;
     overflow: auto;
@@ -404,6 +405,7 @@ button, input { font: inherit; color: inherit; }
                     <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
                 </button>
             </div>
+            <p class="cut" id="d-cut" hidden><span id="d-cut-text"></span><button class="btn" id="d-full">Show full text</button></p>
         </header>
         <pre class="json" id="d-json"></pre>
     </aside>
@@ -469,6 +471,7 @@ const els = {
     list: $('list'), spacer: $('spacer'), rows: $('rows'), empty: $('empty'), latest: $('latest'),
     details: $('details'), dName: $('d-name'), dMeta: $('d-meta'), dClass: $('d-class'), dJson: $('d-json'),
     dCopy: $('d-copy'), dMute: $('d-mute'), dClose: $('d-close'),
+    dCut: $('d-cut'), dCutText: $('d-cut-text'), dFull: $('d-full'),
     count: $('count'), note: $('note'),
     sMove: $('s-move'), sDeep: $('s-deep'), sStack: $('s-stack'), sTheme: $('s-theme'), muteForm: $('mute-form'), muteInput: $('mute-input'), muted: $('muted'),
 };
@@ -540,6 +543,9 @@ function handle(m) {
         els.sMove.checked = state.movement;
         renderMuted();
         rebuildView();
+    } else if (m.type === 'fullText') {
+        const done = fullTextWaiting.get(m.req);
+        if (done) done(m.texts && typeof m.texts === 'object' ? m.texts : {});
     } else if (m.type === 'dropped') {
         note(`Skipped ${m.count.toLocaleString()} packets that arrived faster than PacketSpy could send them`);
     } else if (m.type === 'packet') {
@@ -582,6 +588,7 @@ function addPacket(m) {
         cls, simple,
         time: m.time || Date.now(),
         data: m.data,
+        cuts: Array.isArray(m.cuts) && m.cuts.length ? m.cuts : null,   // long text the mod shortened, see loadFullText
         count: 1,
         cat: categorize(m.name),
         hay: (m.name + ' ' + cls).toLowerCase(),
@@ -874,8 +881,98 @@ function select(p) {
     els.dMeta.append(dir, `, ${clock(p.time)}` + (p.count > 1 ? `, seen ${p.count.toLocaleString()} times in a row` : ''));
     els.dClass.textContent = p.cls;
     renderJson(els.dJson, p.data);
+    renderCutNote(p);
     schedule();
 }
+
+// ---------------------------------------------------------------- full text of shortened values
+// The mod shortens long text to 2,000 chars in the live stream and keeps the full text for a while.
+// Each packet lists where its shortened values are (p.cuts: id, length, path); these ask for them.
+let fullTextReq = 0;
+const fullTextWaiting = new Map();
+const FULL_TEXT_IDS_PER_REQUEST = 5000;   // the mod answers at most 10,000 ids per request
+
+function requestFullText(ids) {
+    return new Promise((resolve, reject) => {
+        if (!ws || ws.readyState !== WebSocket.OPEN) { reject(new Error('not connected')); return; }
+        const req = ++fullTextReq;
+        const timer = setTimeout(() => { fullTextWaiting.delete(req); reject(new Error('timed out')); }, 20000);
+        fullTextWaiting.set(req, (texts) => { clearTimeout(timer); fullTextWaiting.delete(req); resolve(texts); });
+        ws.send(JSON.stringify({ action: 'getFullText', req, ids }));
+    });
+}
+
+function pendingCuts(p) { return p.cuts ? p.cuts.filter((c) => !c.gone) : []; }
+
+function setAtPath(data, path, text) {
+    let node = data;
+    for (let i = 0; i < path.length - 1; i++) {
+        if (node === null || typeof node !== 'object') return false;
+        node = node[path[i]];
+    }
+    const key = path[path.length - 1];
+    if (node === null || typeof node !== 'object' || typeof node[key] !== 'string') return false;
+    node[key] = text;
+    return true;
+}
+
+/** Puts the full text into the packets' data. Throws if Minecraft can't be reached. */
+async function loadFullText(packets) {
+    const todo = packets.filter((p) => pendingCuts(p).length);
+    if (!todo.length) return;
+    const ids = [...new Set(todo.flatMap((p) => pendingCuts(p).map((c) => c.id)).filter((id) => id > 0))];
+    const texts = {};
+    for (let i = 0; i < ids.length; i += FULL_TEXT_IDS_PER_REQUEST) {
+        Object.assign(texts, await requestFullText(ids.slice(i, i + FULL_TEXT_IDS_PER_REQUEST)));
+    }
+    for (const p of todo) {
+        const left = [];
+        for (const c of pendingCuts(p)) {
+            const text = c.id > 0 ? texts[c.id] : null;
+            if (typeof text === 'string' && Array.isArray(c.path) && setAtPath(p.data, c.path, text)) continue;
+            c.gone = true;   // dropped by the mod (it keeps the newest ~32 million chars) or never kept
+            left.push(c);
+        }
+        p.cuts = left.length ? left : null;
+    }
+    if (state.selected && todo.includes(state.selected)) {
+        renderJson(els.dJson, state.selected.data);
+        renderCutNote(state.selected);
+    }
+}
+
+function goneCount(packets) {
+    return packets.reduce((n, p) => n + (p.cuts ? p.cuts.filter((c) => c.gone).length : 0), 0);
+}
+
+function renderCutNote(p) {
+    const pending = pendingCuts(p);
+    const gone = p.cuts ? p.cuts.length - pending.length : 0;
+    els.dCut.hidden = !p.cuts;
+    els.dFull.hidden = !pending.length;
+    els.dFull.disabled = false;
+    els.dFull.textContent = 'Show full text';
+    if (!p.cuts) return;
+    const longest = Math.max(...pending.map((c) => c.length || 0));
+    els.dCutText.textContent = pending.length
+        ? (pending.length === 1
+            ? `A long value is shortened here (${longest.toLocaleString()} characters in full).`
+            : `${pending.length} long values are shortened here (up to ${longest.toLocaleString()} characters).`)
+        : `${gone === 1 ? 'A long value' : gone + ' long values'} can't be shown in full: Minecraft no longer keeps the text. Capture the packet again and open it sooner.`;
+}
+
+els.dFull.addEventListener('click', async () => {
+    const p = state.selected;
+    if (!p) return;
+    els.dFull.disabled = true;
+    els.dFull.textContent = 'Loading…';
+    try {
+        await loadFullText([p]);
+    } catch {
+        note('Could not get the full text from Minecraft (not connected?)');
+    }
+    if (state.selected === p) renderCutNote(p);
+});
 
 function closeDetails() {
     state.selected = null;
@@ -907,8 +1004,15 @@ function renderJson(pre, value) {
 }
 
 els.dCopy.addEventListener('click', async () => {
-    if (!state.selected) return;
-    const text = JSON.stringify(state.selected.data, null, 2);
+    const p = state.selected;
+    if (!p) return;
+    if (pendingCuts(p).length) {
+        els.dCopy.textContent = 'Loading…';
+        try { await loadFullText([p]); }
+        catch { note('Could not get the full text from Minecraft, copied the shortened JSON'); }
+    }
+    if (goneCount([p])) note('Some long text was no longer kept by Minecraft, it is shortened in the copy');
+    const text = JSON.stringify(p.data, null, 2);
     try {
         await navigator.clipboard.writeText(text);
     } catch {
@@ -999,13 +1103,21 @@ els.clear.addEventListener('click', () => {
     requestResort(true);
 });
 
-els.export.addEventListener('click', () => {
+els.export.addEventListener('click', async () => {
     // Same order as on screen; in name / most common order every packet of every type is included
     const packets = state.sort === 'top' ? state.view.slice().reverse()
         : state.groups ? state.groups.flatMap((g) => g.items)
         : state.view;
     const total = packets.length;
     if (total === 0) { note('Nothing to export, no packets match the filters'); return; }
+    let warning = '';
+    if (packets.some((p) => pendingCuts(p).length)) {
+        note('Getting the full text of long values…');
+        try { await loadFullText(packets); }
+        catch { warning = ', long text is shortened (could not reach Minecraft)'; }
+    }
+    const gone = goneCount(packets);
+    if (gone && !warning) warning = `, ${gone.toLocaleString()} long ${gone === 1 ? 'value is' : 'values are'} shortened (no longer kept by Minecraft)`;
     const lines = [`PacketSpy export, ${new Date().toLocaleString()}`, ''];
     for (const p of packets) {
         lines.push(`${clock(p.time)}  ${p.dir.padEnd(3)}  ${p.name}${p.count > 1 ? '  x' + p.count : ''}  (${p.cls})`);
@@ -1017,7 +1129,7 @@ els.export.addEventListener('click', () => {
     a.download = `packetspy-${Date.now()}.txt`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    note(`Exported ${total.toLocaleString()} packets`);
+    note(`Exported ${total.toLocaleString()} packets${warning}`);
 });
 
 function updateStatus() {

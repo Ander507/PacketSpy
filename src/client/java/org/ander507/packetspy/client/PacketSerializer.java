@@ -8,8 +8,10 @@ import com.google.gson.JsonPrimitive;
 import java.lang.reflect.Array;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Deque;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +26,8 @@ import net.minecraft.network.protocol.Packet;
  * Output is capped (depth, list length, string length, total size) so huge packets such as
  * registries or tags can't flood the web UI. Deep inspection raises the caps so bundles, entity
  * metadata and other nested data show in full, at the cost of much bigger messages.
+ * The full text of every shortened string is kept in a {@link FullTextStore}, and its place in the JSON
+ * is listed in {@link Result#cuts()}, so the page can fetch it when someone wants to see all of it.
  */
 @Environment(EnvType.CLIENT)
 final class PacketSerializer {
@@ -63,15 +67,30 @@ final class PacketSerializer {
         }
     };
 
-    private final Limits limits;
-    private int nodes;
-
-    private PacketSerializer(Limits limits) {
-        this.limits = limits;
+    /**
+     * The packet as JSON, plus one entry per shortened string: {@code {"id": 12, "length": 571667,
+     * "path": ["dialog", "body", 0, "contents"]}}. The path is the keys and list indexes from the root of
+     * {@code data} to the shortened string; id is 0 when the text was too big to keep.
+     */
+    record Result(JsonObject data, JsonArray cuts) {
     }
 
-    static JsonObject serialize(Object packet) {
-        return new PacketSerializer(PacketSpyConfig.deepInspection ? DEEP : NORMAL).object(packet, 0);
+    private final Limits limits;
+    private final FullTextStore store;
+    private final Deque<JsonElement> path = new ArrayDeque<>();
+    private final JsonArray cuts = new JsonArray();
+    private int nodes;
+
+    private PacketSerializer(Limits limits, FullTextStore store) {
+        this.limits = limits;
+        this.store = store;
+    }
+
+    /** store may be null: shortened text is then not kept. */
+    static Result serialize(Object packet, FullTextStore store) {
+        PacketSerializer serializer = new PacketSerializer(PacketSpyConfig.deepInspection ? DEEP : NORMAL, store);
+        JsonObject data = serializer.object(packet, 0);
+        return new Result(data, serializer.cuts);
     }
 
     private JsonObject object(Object obj, int depth) {
@@ -81,10 +100,13 @@ final class PacketSerializer {
             if (json.has(key)) {
                 key = key + " (" + NameTable.simpleClassName(field.getDeclaringClass()) + ")";
             }
+            path.addLast(new JsonPrimitive(key));
             try {
                 json.add(key, value(field.get(obj), depth + 1));
             } catch (Throwable t) {
                 json.addProperty(key, "<error: " + t.getClass().getSimpleName() + ">");
+            } finally {
+                path.removeLast();
             }
         }
         return json;
@@ -93,7 +115,7 @@ final class PacketSerializer {
     private JsonElement value(Object value, int depth) {
         if (++nodes > limits.nodes()) return new JsonPrimitive("<truncated>");
         if (value == null) return JsonNull.INSTANCE;
-        if (value instanceof String s) return new JsonPrimitive(truncate(s));
+        if (value instanceof String s) return new JsonPrimitive(cut(s));
         if (value instanceof Integer i && i == -999) return new JsonPrimitive("-999 (Outside Inventory)");
         if (value instanceof Number n) return new JsonPrimitive(n);
         if (value instanceof Boolean b) return new JsonPrimitive(b);
@@ -116,7 +138,7 @@ final class PacketSerializer {
         if (depth < limits.depth() && !opaque && (type.isRecord() || !HAS_TO_STRING.get(type))) {
             return object(value, depth);
         }
-        return new JsonPrimitive(text(value));
+        return new JsonPrimitive(text(value, true));
     }
 
     private JsonElement array(Object array, int depth) {
@@ -127,7 +149,9 @@ final class PacketSerializer {
         }
         JsonArray json = new JsonArray();
         for (int i = 0; i < Math.min(length, limits.items()); i++) {
+            path.addLast(new JsonPrimitive(i));
             json.add(value(Array.get(array, i), depth + 1));
+            path.removeLast();
         }
         if (length > limits.items()) json.add("... (" + (length - limits.items()) + " more)");
         return json;
@@ -140,7 +164,9 @@ final class PacketSerializer {
         JsonArray json = new JsonArray();
         int count = 0;
         while (count < limits.items() && it.hasNext()) {
+            path.addLast(new JsonPrimitive(count));
             json.add(value(it.next(), depth + 1));
+            path.removeLast();
             count++;
         }
         if (size > limits.items()) {
@@ -162,22 +188,41 @@ final class PacketSerializer {
                 json.addProperty("...", (map.size() - limits.items()) + " more");
                 break;
             }
-            json.add(text(entry.getKey()), value(entry.getValue(), depth + 1));
+            String key = text(entry.getKey(), false);
+            path.addLast(new JsonPrimitive(key));
+            json.add(key, value(entry.getValue(), depth + 1));
+            path.removeLast();
         }
         return json;
     }
 
-    private String text(Object value) {
+    /** keep: remember the full text if it gets shortened (not for map keys, those can't be fetched). */
+    private String text(Object value, boolean keep) {
         String s;
         try {
             s = String.valueOf(value);
         } catch (Throwable t) {
             return "<error calling toString(): " + t.getClass().getSimpleName() + ">";
         }
-        return NameTable.remap(truncate(s));
+        if (s.length() <= limits.string()) return NameTable.remap(s);
+        if (!keep) return NameTable.remap(shorten(s));
+        // Remap the whole text first, so the full text and the preview read the same
+        return cut(NameTable.remap(s));
     }
 
-    private String truncate(String s) {
-        return s.length() <= limits.string() ? s : s.substring(0, limits.string()) + "... (" + s.length() + " chars)";
+    private String cut(String s) {
+        if (s.length() <= limits.string()) return s;
+        JsonObject entry = new JsonObject();
+        entry.addProperty("id", store == null ? 0 : store.put(s));
+        entry.addProperty("length", s.length());
+        JsonArray where = new JsonArray();
+        path.forEach(where::add);
+        entry.add("path", where);
+        cuts.add(entry);
+        return shorten(s);
+    }
+
+    private String shorten(String s) {
+        return s.substring(0, limits.string()) + "... (" + s.length() + " chars)";
     }
 }

@@ -2,6 +2,7 @@ package org.ander507.packetspy.client;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.lang.reflect.Method;
@@ -42,6 +43,10 @@ public class PacketSpyServer extends WebSocketServer {
     private final AtomicLong dropped = new AtomicLong();
     private final Thread sender = new Thread(this::sendLoop, "PacketSpy Sender");
     private final int httpPort;
+    /** Full text of values that were shortened in packet messages, for the page's "Show full text". */
+    private final FullTextStore fullTexts = new FullTextStore(FullTextStore.DEFAULT_MAX_CHARS);
+    /** Most ids one getFullText request may ask for (an export of many packets asks for all of theirs). */
+    private static final int MAX_FULL_TEXT_IDS = 10_000;
 
     record CapturedPacket(String direction, Packet<?> packet, long time) {
     }
@@ -115,7 +120,7 @@ public class PacketSpyServer extends WebSocketServer {
         }
     }
 
-    private static JsonObject format(CapturedPacket captured) {
+    private JsonObject format(CapturedPacket captured) {
         Packet<?> packet = captured.packet();
         Class<?> type = packet.getClass();
         String className = NameTable.className(type);
@@ -134,7 +139,9 @@ public class PacketSpyServer extends WebSocketServer {
         json.addProperty("class", className);
         json.addProperty("time", captured.time());
         try {
-            json.add("data", PacketSerializer.serialize(packet));
+            PacketSerializer.Result result = PacketSerializer.serialize(packet, fullTexts);
+            json.add("data", result.data());
+            if (!result.cuts().isEmpty()) json.add("cuts", result.cuts());
         } catch (Throwable t) {
             json.addProperty("data", "Error serializing: " + t);
         }
@@ -220,6 +227,7 @@ public class PacketSpyServer extends WebSocketServer {
         if (clients.decrementAndGet() <= 0) {
             clients.set(0);
             queue.clear();
+            fullTexts.clear();
         }
         PacketspyClient.LOGGER.info("Web UI disconnected: {}", conn.getRemoteSocketAddress());
     }
@@ -257,6 +265,7 @@ public class PacketSpyServer extends WebSocketServer {
                         changed = PacketSpyConfig.silencedPackets.remove(json.get("packetName").getAsString());
                     }
                 }
+                case "getFullText" -> sendFullText(conn, json);
                 default -> PacketspyClient.LOGGER.warn("Unknown message from web UI: {}", message);
             }
             if (changed) {
@@ -266,6 +275,28 @@ public class PacketSpyServer extends WebSocketServer {
         } catch (Exception e) {
             PacketspyClient.LOGGER.error("Failed to process message: " + message, e);
         }
+    }
+
+    /**
+     * Answers {"action":"getFullText","req":1,"ids":[12,13]} with {"type":"fullText","req":1,"texts":{"12":"..."}}.
+     * An id whose text was dropped (or never kept) maps to null. Any viewer of the page may ask: it is the
+     * same packet data the page already gets, only not shortened.
+     */
+    private void sendFullText(WebSocket conn, JsonObject json) {
+        JsonObject reply = new JsonObject();
+        reply.addProperty("type", "fullText");
+        if (json.has("req")) reply.add("req", json.get("req"));
+        JsonObject texts = new JsonObject();
+        if (json.has("ids") && json.get("ids").isJsonArray()) {
+            int count = 0;
+            for (JsonElement element : json.getAsJsonArray("ids")) {
+                if (count++ >= MAX_FULL_TEXT_IDS) break;
+                long id = element.getAsLong();
+                texts.addProperty(Long.toString(id), fullTexts.get(id));
+            }
+        }
+        reply.add("texts", texts);
+        if (conn.isOpen()) conn.send(GSON.toJson(reply));
     }
 
     private static String configMessage() {
