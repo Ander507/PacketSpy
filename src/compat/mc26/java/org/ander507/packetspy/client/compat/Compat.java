@@ -1,10 +1,13 @@
 package org.ander507.packetspy.client.compat;
 
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import org.ander507.packetspy.client.ScreenKey;
 
 /** Minecraft 26.x: unobfuscated, Fabric API uses Mojang's names. */
 public final class Compat {
@@ -15,6 +18,19 @@ public final class Compat {
 
     public static KeyMapping registerKey(String name, int key) {
         return KeyMappingHelper.registerKeyMapping(new KeyMapping(name, key, CATEGORY));
+    }
+
+    /** Runs the action when the key is pressed while a screen is open. */
+    public static void onScreenKey(KeyMapping key, Runnable action) {
+        ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+            ScreenKey state = new ScreenKey(screen, key, action);
+            ScreenKeyboardEvents.afterKeyPress(screen).register((s, event) -> {
+                if (key.matches(event)) state.pressed();
+            });
+            ScreenKeyboardEvents.afterKeyRelease(screen).register((s, event) -> {
+                if (key.matches(event)) state.released();
+            });
+        });
     }
 
     public static void showOverlayMessage(Minecraft client, Component message) {

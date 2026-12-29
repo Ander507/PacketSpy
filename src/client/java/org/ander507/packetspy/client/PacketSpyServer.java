@@ -71,7 +71,22 @@ public class PacketSpyServer extends WebSocketServer {
     /** Most ids one getFullText request may ask for (an export of many packets asks for all of theirs). */
     private static final int MAX_FULL_TEXT_IDS = 10_000;
 
-    record CapturedPacket(String direction, Packet<?> packet, long time) {
+    /** mark is 0, or the number of a mark between the packets (then there is no packet). */
+    record CapturedPacket(String direction, Packet<?> packet, long time, int mark) {
+        CapturedPacket(String direction, Packet<?> packet, long time) {
+            this(direction, packet, time, 0);
+        }
+    }
+
+    /** Number of the last mark; starts again when the first page opens. */
+    private final AtomicInteger marks = new AtomicInteger();
+
+    /** Puts a mark after the packets so far. Returns its number, or 0 if the queue is full. */
+    int mark() {
+        int number = marks.incrementAndGet();
+        if (queue.offer(new CapturedPacket("", null, System.currentTimeMillis(), number))) return number;
+        marks.decrementAndGet();
+        return 0;
     }
 
     public PacketSpyServer(InetSocketAddress address, int httpPort) {
@@ -158,6 +173,14 @@ public class PacketSpyServer extends WebSocketServer {
 
                 JsonArray messages = new JsonArray();
                 for (CapturedPacket packet : batch) {
+                    if (packet.mark() > 0) {
+                        JsonObject mark = new JsonObject();
+                        mark.addProperty("type", "marker");
+                        mark.addProperty("id", packet.mark());
+                        mark.addProperty("time", packet.time());
+                        messages.add(mark);
+                        continue;
+                    }
                     JsonObject json = format(packet);
                     if (json == null) continue;
                     boolean muted = json.remove("muted") != null;
@@ -329,6 +352,7 @@ public class PacketSpyServer extends WebSocketServer {
     public void onOpen(WebSocket conn, ClientHandshake handshake) {
         // Nobody was watching until now, so packets were missed
         if (!isCapturing()) items.reset();
+        if (!hasClients()) marks.set(0);
         clients.incrementAndGet();
         PacketspyClient.LOGGER.info("Web UI connected: {}", conn.getRemoteSocketAddress());
         // Only a page on this PC may see or change the MCP settings (the token gives access to packets)
@@ -399,6 +423,7 @@ public class PacketSpyServer extends WebSocketServer {
                 case "getItemHistory" -> {
                     if (json.has("id")) conn.send(GSON.toJson(items.history(json.get("id").getAsString())));
                 }
+                case "mark" -> Minecraft.getInstance().execute(() -> PacketspyClient.mark(Minecraft.getInstance()));
                 case "startTest" -> Minecraft.getInstance().execute(this::startTest);
                 case "stopTest" -> Minecraft.getInstance().execute(this::stopTest);
                 case "silencePacket" -> {

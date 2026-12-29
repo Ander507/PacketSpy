@@ -24,6 +24,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
+import net.minecraft.sounds.SoundEvents;
 import org.ander507.packetspy.client.compat.Compat;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -55,17 +56,42 @@ public class PacketspyClient implements ClientModInitializer {
         startMcp();
 
         KeyMapping openWebUIKey = Compat.registerKey("key.packetspy.open_web_ui", InputConstants.KEY_F12);
+        KeyMapping markKey = Compat.registerKey("key.packetspy.mark", InputConstants.KEY_F9);
+        Compat.onScreenKey(markKey, () -> {
+            Minecraft client = Minecraft.getInstance();
+            // The open window can hide the message, so you also hear it
+            if (mark(client) && client.player != null) client.player.playSound(SoundEvents.UI_BUTTON_CLICK.value(), 0.25F, 1.0F);
+        });
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (openWebUIKey.consumeClick()) {
                 openWebUI(client);
             }
+            // A held key clicks again and again; one mark per press
+            boolean marked = false;
+            while (markKey.consumeClick()) marked = true;
+            if (marked && !markWasDown) mark(client);
+            markWasDown = markKey.isDown();
             if (++ticks % 20 == 0) updatePlayerNames(client);
         });
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> stopServers());
 	}
 
     private static int ticks;
+    private static boolean markWasDown;
+
+    /** Adds a line to the packet list, to find this moment again. On the client thread. False if none was added. */
+    static boolean mark(Minecraft client) {
+        PacketSpyServer server = packetSpyServer;
+        // Marks live on the page, so without one there is nothing to put them in
+        if (server == null || !server.hasClients()) {
+            message(client, "PacketSpy is not recording, open the page first");
+            return false;
+        }
+        int number = server.mark();
+        message(client, number > 0 ? "PacketSpy: Mark " + number : "PacketSpy: too busy, no mark added");
+        return number > 0;
+    }
 
     /** Tells the player filter who is around, so it also knows players who joined before the page was opened. */
     private static void updatePlayerNames(Minecraft client) {

@@ -211,6 +211,9 @@ button, input { font: inherit; color: inherit; }
 .row .x { color: var(--dim); font-variant-numeric: tabular-nums; }
 /* name / most common order: packet type rows and the packets under an opened type */
 .row.type { font-weight: 600; }
+/* marks: a line between the packets, in no direction colour */
+.row.mark { font-weight: 700; background: var(--raise); border-left-color: var(--ink); box-shadow: inset 0 1px 0 var(--dim); }
+.row.mark.sel { background: var(--sel); }
 .row.type .n::before { content: "\25B8"; display: inline-block; width: 16px; color: var(--dim); font-weight: 400; }
 .row.type.open .n::before { content: "\25BE"; }
 .row.type .x { color: var(--ink); }
@@ -276,7 +279,7 @@ button, input { font: inherit; color: inherit; }
 .tabs button[aria-selected="true"] { background: var(--raise); color: var(--ink); }
 .tabs button:focus-visible { outline-offset: -2px; }
 .tabs b { margin-left: 6px; color: var(--warn); }
-body[data-tab="items"] :is(.search, .dirs, .pulse, .filters, #main, #pause, #clear, #export, #count) { display: none; }
+body[data-tab="items"] :is(.search, .dirs, #mark, .pulse, .filters, #main, #pause, #clear, #export, #count) { display: none; }
 body[data-tab="items"] .actions { margin-left: auto; }
 .items { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .items-bar { display: flex; align-items: center; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
@@ -315,6 +318,10 @@ button.item-row[aria-pressed="true"] { background: var(--sel); }
 .events .in { color: var(--in); }
 .events .out { color: var(--out); }
 
+.details.is-mark :is(#d-copy, #d-mute, .cls, .cut, .json) { display: none; }
+.mark-name { display: grid; gap: 4px; margin-top: 12px; color: var(--dim); font-size: 13px; }
+.mark-name input { height: 32px; padding: 0 10px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; font-size: 14px; }
+
 /* ---- Footer ---- */
 .foot {
     display: flex; justify-content: space-between; gap: 16px;
@@ -330,7 +337,7 @@ button.item-row[aria-pressed="true"] { background: var(--sel); }
 .capture-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 8px 16px; background: var(--sel); border-bottom: 1px solid var(--line); }
 .capture-bar p { flex: 1 1 200px; margin: 0; overflow-wrap: anywhere; }
 .capture-bar small { color: var(--dim); font-size: 13px; }
-body[data-capture] :is(.pulse, #pause, #clear, #d-mute) { display: none; }
+body[data-capture] :is(.pulse, #mark, #pause, #clear, #d-mute) { display: none; }
 body[data-tab="items"] .capture-bar { display: none; }
 .settings p { margin: 8px 0; color: var(--dim); font-size: 13px; }
 .settings .wide-btn { width: 100%; }
@@ -395,7 +402,8 @@ body[data-tab="items"] .capture-bar { display: none; }
     .actions .icon { padding: 0; }
     /* second row: tabs + direction, third row: search */
     .search { order: 4; flex: 1 1 100%; max-width: none; margin-left: 0; }
-    .dirs { order: 3; }
+    .dirs, #mark { order: 3; }
+    #mark { height: 36px; }
     .search input, .search .toggle, .dirs .toggle { height: 36px; }
     .search .wide { display: none; }
     .pulse { height: 44px; }
@@ -452,6 +460,7 @@ body[data-tab="items"] .capture-bar { display: none; }
         <button class="toggle in" id="f-in" aria-pressed="true" title="Packets from the server">In</button>
         <button class="toggle out" id="f-out" aria-pressed="true" title="Packets you send">Out</button>
     </div>
+    <button id="mark" class="btn" title="Add a line to the list, to find this moment again. In game: F9">Mark</button>
     <div class="group actions">
         <button id="pause" class="btn" aria-pressed="false">Pause</button>
         <button id="clear" class="btn">Clear</button>
@@ -547,6 +556,7 @@ body[data-tab="items"] .capture-bar { display: none; }
                     <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
                 </button>
             </div>
+            <label class="mark-name" id="d-mark" hidden>Name of this mark<input id="d-mark-name" maxlength="100" autocomplete="off"></label>
             <p class="cut" id="d-cut" hidden><span id="d-cut-text"></span><button class="btn" id="d-full">Show full text</button></p>
             <p class="cut" id="d-bytes" hidden><span id="d-bytes-text"></span><button class="btn" id="d-load-bytes">Show bytes</button><button class="btn" id="d-hex" hidden>Hex view</button></p>
         </header>
@@ -652,7 +662,7 @@ const els = {
     wave: $('wave'), rateIn: $('rate-in'), rateOut: $('rate-out'), cats: $('cats'), sort: $('sort'),
     list: $('list'), spacer: $('spacer'), rows: $('rows'), empty: $('empty'), latest: $('latest'),
     details: $('details'), dName: $('d-name'), dMeta: $('d-meta'), dClass: $('d-class'), dJson: $('d-json'),
-    dCopy: $('d-copy'), dMute: $('d-mute'), dClose: $('d-close'),
+    dCopy: $('d-copy'), dMute: $('d-mute'), dMark: $('d-mark'), dMarkName: $('d-mark-name'), mark: $('mark'), dClose: $('d-close'),
     dCut: $('d-cut'), dCutText: $('d-cut-text'), dFull: $('d-full'),
     dBytes: $('d-bytes'), dBytesText: $('d-bytes-text'), dLoadBytes: $('d-load-bytes'), dHex: $('d-hex'),
     count: $('count'), note: $('note'), searchAll: $('search-all'), player: $('player'), timeFilter: $('time-filter'),
@@ -753,6 +763,8 @@ function handle(m) {
     } else if (m.type === 'testResult') {
         items.result = m;
         renderResult();
+    } else if (m.type === 'marker') {
+        addMark(m);
     } else if (m.type === 'dropped') {
         note(`Skipped ${m.count.toLocaleString()} packets that arrived faster than PacketSpy could send them`);
     } else if (m.type === 'packet') {
@@ -788,6 +800,10 @@ function addPacket(m) {
 
     const p = makePacket(m);
     for (const name of p.players) addPlayer(live.players, name);
+    show(p);
+}
+
+function show(p) {
     live.packets.push(p);
     if (state.capture) return;   // collected for later, the list shows the capture
     if (matches(p)) {
@@ -797,6 +813,17 @@ function addPacket(m) {
     }
     dirty = true;
 }
+
+/** A mark is a line in the list like a packet, but only a name and a time: check p.mark before using the rest. */
+function makeMark(name, time) {
+    return { seq: ++state.seq, mark: true, dir: 'mark', name, cls: '', simple: '', time, data: null, cuts: null, count: 1, me: false, players: [], cat: '', hay: '' };
+}
+// Also while paused: the game already said "Mark 3"
+function addMark(m) {
+    if (!Number.isInteger(m.id)) return;
+    show(makeMark(`Mark ${m.id}`, m.time || Date.now()));
+}
+const packetCount = (list) => list.reduce((n, p) => n + (p.mark ? 0 : 1), 0);
 
 function makePacket(m) {
     const cls = m.class || '';
@@ -891,6 +918,7 @@ function resort() {
     if (!isLive()) {
         const groups = new Map();
         for (const p of state.view) {
+            if (p.mark) continue;   // these orders are not about time
             const key = p.dir + ':' + p.name;
             let g = groups.get(key);
             if (!g) groups.set(key, g = { group: true, key, dir: p.dir, name: p.name, simple: p.simple, total: 0, time: 0, items: [] });
@@ -973,6 +1001,7 @@ function searchText(p) {
 
 function matches(p) {
     const f = state.filter;
+    if (p.mark) return !f.time || (p.time >= f.time[0] && p.time <= f.time[1]);   // marks show where you are, whatever you search for
     if (p.dir === 'in' ? !f.in : !f.out) return false;
     if (f.cat !== 'all' && p.cat !== f.cat) return false;
     if (!state.capture && state.muted.includes(p.name)) return false;
@@ -1040,9 +1069,10 @@ function render() {
         if (!p) { row.hidden = true; continue; }
         row.hidden = false;
         const sel = p === state.selected;
-        if (row._p !== p || row._count !== p.count || row._sel !== sel) {
+        if (row._p !== p || row._count !== p.count || row._sel !== sel || row._name !== p.name) {
             row._p = p;
             row._count = p.count;
+            row._name = p.name;
             row._sel = sel;
             if (p.group) {
                 const open = state.expanded.has(p.key);
@@ -1055,7 +1085,7 @@ function render() {
                 row.children[3].textContent = p.count > 1 ? '×' + p.count.toLocaleString() : '';
             }
             row.children[0].textContent = clock(p.time);
-            row.children[1].textContent = p.dir;
+            row.children[1].textContent = p.mark ? '' : p.dir;
             const name = row.children[2];
             name.firstChild.nodeValue = p.name;
             name.children[0].textContent = p.group ? '' : aboutLabel(p);
@@ -1118,7 +1148,7 @@ function updateEmpty() {
     } else if (state.packets.length === 0) {
         title = state.paused ? 'Paused' : 'Waiting for packets';
         body = state.paused ? 'Press Resume to start capturing again.' : 'Join a world or a server and its traffic shows up here.';
-    } else if (state.view.length === 0) {
+    } else if (shownCount() === 0) {
         title = 'No packets match';
         body = 'Change the search, player, direction, category or time to see more.';
     }
@@ -1132,13 +1162,13 @@ function updateEmpty() {
 }
 
 function updateCount() {
-    const kept = state.packets.length;
+    const kept = packetCount(state.packets), shown = packetCount(state.view);
     const types = state.groups ? `${state.groups.length.toLocaleString()} packet types, ` : '';
     els.count.textContent = kept === 0
         ? 'No packets yet'
-        : state.view.length === kept
+        : shown === kept
             ? `${types}${kept.toLocaleString()} packets`
-            : `${types}${state.view.length.toLocaleString()} of ${kept.toLocaleString()} packets`;
+            : `${types}${shown.toLocaleString()} of ${kept.toLocaleString()} packets`;
     // Text the mod shortened can only be searched up to where it was cut
     if (state.filter.inside && state.filter.text && state.packets.some((p) => p.cuts && pendingCuts(p, 'text').length)) {
         els.count.textContent += ', long values are only searched up to the cut';
@@ -1152,6 +1182,14 @@ function select(p) {
     els.details.hidden = false;
     els.dName.textContent = p.name;
     els.dMeta.textContent = '';
+    els.details.classList.toggle('is-mark', !!p.mark);
+    els.dMark.hidden = !p.mark;
+    if (p.mark) {
+        els.dMeta.textContent = clock(p.time);
+        els.dMarkName.value = p.name;
+        schedule();
+        return;
+    }
     const dir = document.createElement('span');
     dir.className = p.dir;
     dir.textContent = p.dir === 'in' ? 'From the server' : 'Sent to the server';
@@ -1414,6 +1452,16 @@ els.dCopy.addEventListener('click', async () => {
     setTimeout(() => { els.dCopy.textContent = 'Copy JSON'; }, 1200);
 });
 
+els.dMarkName.addEventListener('input', () => {
+    const p = state.selected;
+    const name = els.dMarkName.value.trim();
+    if (!p || !p.mark || !name) return;   // an empty name keeps the last one
+    p.name = els.dName.textContent = name;
+    schedule();
+});
+els.dMarkName.addEventListener('keydown', (e) => { if (e.key === 'Enter') { closeDetails(); els.list.focus(); } });
+els.mark.addEventListener('click', () => { if (!send({ action: 'mark' })) note('Not connected to Minecraft, no mark added'); });
+
 els.dMute.addEventListener('click', () => {
     if (state.selected && send({ action: 'silencePacket', packetName: state.selected.name })) {
         note(`Muted ${state.selected.name}`);
@@ -1518,9 +1566,10 @@ function toggleFiles(open) {
     els.export.setAttribute('aria-expanded', String(open));
 }
 function renderSave() {
+    const count = packetCount(state.view);
     for (const button of els.saveAs.children) setPressed(button, button.dataset.as === saveAs);
     els.saveHint.textContent = (saveAs === 'capture' ? 'Can be opened here again, also on another PC. ' : 'To read or search in a text editor. ')
-        + `${state.view.length.toLocaleString()} ${state.view.length === 1 ? 'packet matches' : 'packets match'} your filters.`;
+        + `${count.toLocaleString()} ${count === 1 ? 'packet matches' : 'packets match'} your filters.`;
 }
 els.export.addEventListener('click', (e) => { e.stopPropagation(); toggleFiles(els.files.hidden); });
 for (const button of els.saveAs.children) {
@@ -1537,15 +1586,19 @@ const isPrivate = (p) => p.cat === 'chat' || p.chat || p.name === 'custom_click_
 function toText(packets) {
     const parts = [`PacketSpy export, ${new Date().toLocaleString()}\n\n`];
     for (const p of packets) {
+        if (p.mark) { parts.push(`${clock(p.time)}  ---- ${p.name} ----\n\n`); continue; }
         parts.push(`${clock(p.time)}  ${p.dir.padEnd(3)}  ${p.name}${p.count > 1 ? '  x' + p.count : ''}  (${p.cls})\n${JSON.stringify(p.data, null, 2)}\n\n`);
     }
     return new Blob(parts, { type: 'text/plain' });
 }
 
-function toCapture(packets) {
+function toCapture(list) {
+    const packets = [], markers = [];
+    // at: how many packets come before the mark
+    for (const p of list) p.mark ? markers.push({ time: p.time, name: p.name, at: packets.length }) : packets.push(p);
     // A capture that is saved again keeps the versions it was made with
     const { modVersion, minecraft } = state.capture || state.versions || { modVersion: '', minecraft: '' };
-    const head = JSON.stringify({ format: CAPTURE_FORMAT, version: CAPTURE_VERSION, modVersion, minecraft, exported: new Date().toISOString(), markers: [] });
+    const head = JSON.stringify({ format: CAPTURE_FORMAT, version: CAPTURE_VERSION, modVersion, minecraft, exported: new Date().toISOString(), markers });
     const parts = [head.slice(0, -1), ',"packets":['];
     packets.forEach((p, i) => {
         const out = { time: p.time, direction: p.dir === 'in' ? 'IN' : 'OUT', name: p.name, class: p.cls, data: p.data };
@@ -1570,11 +1623,12 @@ async function saveFile() {
         : state.groups ? state.groups.flatMap((g) => g.items)
         : state.view;
     const packets = els.savePrivate.checked ? shown.filter((p) => !isPrivate(p)) : shown.slice();
-    if (!packets.length) {
-        note(shown.length ? 'Nothing to save, only chat and commands match the filters' : 'Nothing to save, no packets match the filters');
+    const count = packetCount(packets), shownPackets = packetCount(shown);
+    if (!count) {
+        note(shownPackets ? 'Nothing to save, only chat and commands match the filters' : 'Nothing to save, no packets match the filters');
         return;
     }
-    let warning = shown.length > packets.length ? `, left out ${(shown.length - packets.length).toLocaleString()} with chat or commands` : '';
+    let warning = shownPackets > count ? `, left out ${(shownPackets - count).toLocaleString()} with chat or commands` : '';
     if (packets.some((p) => pendingCuts(p, 'text').length)) {
         note('Getting the full text of long values…');
         try { await loadFullText(packets); }
@@ -1593,7 +1647,7 @@ async function saveFile() {
     a.download = `packetspy-${Date.now()}${capture ? '.packetspy.json' : '.txt'}`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    note(`Saved ${packets.length.toLocaleString()} ${packets.length === 1 ? 'packet' : 'packets'}${warning}`);
+    note(`Saved ${count.toLocaleString()} ${count === 1 ? 'packet' : 'packets'}${warning}`);
 }
 els.saveBtn.addEventListener('click', async () => {
     els.saveBtn.disabled = true;
@@ -1632,9 +1686,17 @@ function parseCapture(text) {
         return p;
     });
     const short = (value) => (typeof value === 'string' ? value.slice(0, 60) : '');
+    const marks = (Array.isArray(file.markers) ? file.markers.slice(0, 10_000) : [])
+        .filter((k) => isObject(k) && isTime(k.time) && typeof k.name === 'string' && k.name.trim() && Number.isInteger(k.at) && k.at >= 0 && k.at <= packets.length)
+        .sort((a, b) => a.at - b.at);
+    const list = [];
+    let next = 0;
+    for (let i = 0; i <= packets.length; i++) {
+        while (next < marks.length && marks[next].at === i) list.push(makeMark(marks[next].name.slice(0, 100), marks[next++].time));
+        if (i < packets.length) list.push(packets[i]);
+    }
     return {
-        packets,
-        markers: Array.isArray(file.markers) ? file.markers.filter((k) => isObject(k) && isTime(k.time)) : [],
+        packets: list,
         modVersion: short(file.modVersion), minecraft: short(file.minecraft), exported: Date.parse(short(file.exported)),
     };
 }
@@ -1663,7 +1725,8 @@ async function openCapture(file) {
     showPackets(capture.packets, players, { player: 'all', time: null });
     toggleFiles(false);
     showTab('packets');
-    note(`Opened ${capture.packets.length.toLocaleString()} ${capture.packets.length === 1 ? 'packet' : 'packets'}. New packets are still collected`);
+    const count = packetCount(capture.packets);
+    note(`Opened ${count.toLocaleString()} ${count === 1 ? 'packet' : 'packets'}. New packets are still collected`);
 }
 
 function closeCapture() {
