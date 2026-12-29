@@ -11,6 +11,9 @@
     *   **Possible duplicate** warnings when two slots hold the same ID. Moving items, splitting stacks and opening chests do not set it off. If a plugin puts one ID on many items, choose **Ignore this kind of ID**. Switch on Settings > Duplicate warnings in game to see them while you play.
     *   **Test recording**: press Start test, move your items, press Stop test. You see what you gained and lost, which slots the server corrected, and can show only the packets from that time. This works for every item, with or without an ID.
     *   Tracking starts when you open the page (or have the AI tools on) and only knows what the server has sent since then.
+*   **Save and open captures**: **Save / Open** (was Export) saves the packets shown as a capture file (`.packetspy.json`) that you or someone else can open again, with search, filters and sorting. Open one with the button or drop it on the page. New packets are still collected; **Back to live** shows them.
+    *   **Leave out chat and commands** is on by default for capture files, because commands can hold passwords. The file can still show coordinates, player names and your inventory, so look before you share it.
+    *   Saving as text works as before.
 
 ### Changed
 *   The `item_uuids` AI tool uses the same tracking: it no longer reports items you moved yourself, and only reads IDs from an item's custom data (so the player on a head is not an item ID).

@@ -124,7 +124,15 @@ public class PacketspyClient implements ClientModInitializer {
     }
 
     static String modVersion() {
-        return FabricLoader.getInstance().getModContainer(MOD_ID)
+        return versionOf(MOD_ID);
+    }
+
+    static String minecraftVersion() {
+        return versionOf("minecraft");
+    }
+
+    private static String versionOf(String modId) {
+        return FabricLoader.getInstance().getModContainer(modId)
                 .map(mod -> mod.getMetadata().getVersion().getFriendlyString()).orElse("unknown");
     }
 

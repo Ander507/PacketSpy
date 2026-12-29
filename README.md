@@ -2,7 +2,7 @@
 
 PacketSpy is a **client-side Fabric mod** for Minecraft that shows every network packet the game sends and receives, live, in a web page. It works in singleplayer and on multiplayer servers, for **Minecraft 1.21 – 1.21.11 and 26.1 – 26.3**.
 
-In game, press **F12** (or open `http://127.0.0.1:8888`) to open the web UI. There you can search, filter by direction, category and player, sort by time or packet type, open a packet to see all its fields as JSON, mute noisy packets and export what you see. The **Items** tab follows items with a hidden ID, warns about possible duplicates and compares your items before and after a test.
+In game, press **F12** (or open `http://127.0.0.1:8888`) to open the web UI. There you can search, filter by direction, category and player, sort by time or packet type, open a packet to see all its fields as JSON, mute noisy packets and save what you see as text or as a capture file you can open again. The **Items** tab follows items with a hidden ID, warns about possible duplicates and compares your items before and after a test.
 
 This README is the main reference for the project, written so that a person or an AI assistant can understand and change the code without reading all of it first. `SUMMARY.md` and `mod_summary.md` are older store-page texts and are out of date.
 
@@ -112,7 +112,7 @@ Only browsers whose `Origin` is this page (`http://127.0.0.1:8888`, `http://loca
 
 On connect, a single config object:
 ```json
-{ "type": "config", "logPlayerMovementPackets": true, "silencedPackets": ["keep_alive"] }
+{ "type": "config", "modVersion": "2.6+mc26.4", "minecraft": "26.4.1", "logPlayerMovementPackets": true, "silencedPackets": ["keep_alive"] }
 ```
 
 Packets arrive in batches (a JSON array):
@@ -125,6 +125,7 @@ Packets arrive in batches (a JSON array):
     "class": "net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket$PositionAndOnGround",
     "time": 1790959605131,                     // ms since epoch, when the mod captured it
     "me": true,                                // sent by you or about you; left out when not
+    "chat": true,                              // only on a bundle that has chat in it
     "players": ["Steve"],                      // other players it is about (at most 200); left out when none
     "data": { "x": -3.5, "y": -60.0, "z": -1.5, "onGround": false }
   },
@@ -297,6 +298,7 @@ One self-contained file: no frameworks, no web fonts, no network requests beside
 * **Categories** come from regex rules on the packet id (`CATEGORY_RULES`, first match wins): Player, Entities, World, Inventory, Chat, Connection, Other.
 * **Waveform.** 120 buckets of 500 ms on a canvas: incoming drawn up, outgoing drawn down, square-root scale. It keeps showing traffic while the list is paused.
 * **Search** looks at names and class names, or with **Inside packets** also at the packet data (`searchText`, made on first use and kept on the packet). JSON escapes are removed from both sides, so typed text and text copied from the details panel both match. Text the mod shortened is only searched up to the cut until it is loaded; the status line says so.
+* **Saved captures** (`toCapture`, `parseCapture`). File: `{ "format": "packetspy-capture", "version": 1, "modVersion", "minecraft", "exported", "markers": [], "packets": [{ "time", "direction", "name", "class", "data", "count", "me", "players", "chat", "shortened" }] }`; `count` to `shortened` are left out when they have nothing to say. `shortened` lists the values (`text` or `bytes`) that are not complete in the file. Raise `CAPTURE_VERSION` when an older page would read a new file wrong. A file can come from anyone: every field is checked, at most 100 MB and 200,000 packets, and nothing in it is ever used as HTML or to ask the game for data. While a capture is open `state.packets` is the file and `live.packets` keeps collecting; muted packets are not hidden in a capture.
 * **Items tab** (`#items`). `ItemTracker` does the work, the page only shows it. The server sends nothing back after a click it agrees with, so the tracker follows your clicks and drops as well; without that every moved item would look like a duplicate. It compares slots of one container only (an open chest shows your inventory a second time), waits 500 ms when the two slots came in separate packets (the server fills the new slot before it empties the old one), and allows for split stacks. When it cannot tell where an item went, it says so and never warns. Muted inventory packets still reach it. `src/test/resources/items-*.jsonl` are recordings of a real game used by the tests.
 * **Player filter** (`#player`). The mod decides who a packet is about (`PlayerNames`) and sends `me` and `players` with it; the page only filters on them. Entity ids come from the game once a second and from the packets themselves. Only the packets listed in `ENTITY_FIELDS` are looked at, with the field names of both Yarn and Mojang, so an unrelated `id` is never mistaken for a player. A `login` packet or a new connection clears everything, because ids start over. `system_chat` counts when it contains a known player's name as a whole word. Limits: the "joined the game" line of a player is not matched, because it arrives before the server says who they are; many packets (blocks, sounds) don't say who caused them. Unit tests: `gradlew test`.
 * **Details panel.** Builds highlighted JSON from text nodes, with Copy JSON (falls back to `execCommand` on non-secure LAN pages) and Mute.

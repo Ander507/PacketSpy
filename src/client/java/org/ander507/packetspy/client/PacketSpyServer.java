@@ -19,6 +19,7 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.regex.Pattern;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
@@ -63,6 +64,8 @@ public class PacketSpyServer extends WebSocketServer {
     private long itemsPushedVersion = -1;
     /** Your items when the test recording started; only used on the client thread. */
     private InventorySnapshot testStart;
+    /** Same as the Chat category in index.html. */
+    private static final Pattern CHAT_NAME = Pattern.compile("chat|command|title|action_bar|tab_list");
     /** Most names listed on one packet (joining a big server sends everyone at once). */
     private static final int MAX_PLAYERS = 200;
     /** Most ids one getFullText request may ask for (an export of many packets asks for all of theirs). */
@@ -218,6 +221,7 @@ public class PacketSpyServer extends WebSocketServer {
         json.addProperty("class", className);
         json.addProperty("time", captured.time());
         if (match.me()) json.addProperty("me", true);
+        if (hasChatInside(packet)) json.addProperty("chat", true);
         if (!match.players().isEmpty()) {
             JsonArray players = new JsonArray();
             match.players().stream().limit(MAX_PLAYERS).forEach(players::add);
@@ -231,6 +235,15 @@ public class PacketSpyServer extends WebSocketServer {
             json.addProperty("data", "Error serializing: " + t);
         }
         return json;
+    }
+
+    /** A bundle's name does not say what is in it; the page needs to know to leave chat out of saved captures. */
+    private static boolean hasChatInside(Packet<?> packet) {
+        if (!(packet instanceof ClientboundBundlePacket bundle)) return false;
+        for (Packet<?> part : bundle.subPackets()) {
+            if (CHAT_NAME.matcher(packetName(part, NameTable.className(part.getClass()))).find()) return true;
+        }
+        return false;
     }
 
     private PlayerNames.Match playersIn(String direction, String name, Packet<?> packet) {
@@ -498,6 +511,8 @@ public class PacketSpyServer extends WebSocketServer {
     private String configMessage(WebSocket conn) {
         JsonObject state = new JsonObject();
         state.addProperty("type", "config");
+        state.addProperty("modVersion", PacketspyClient.modVersion());
+        state.addProperty("minecraft", PacketspyClient.minecraftVersion());
         state.addProperty("logPlayerMovementPackets", PacketSpyConfig.logPlayerMovementPackets);
         state.addProperty("deepInspection", PacketSpyConfig.deepInspection);
         state.addProperty("itemTooltips", PacketSpyConfig.itemTooltips);

@@ -326,6 +326,23 @@ button.item-row[aria-pressed="true"] { background: var(--sel); }
 }
 .foot span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* ---- Saved captures ---- */
+.capture-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 8px 16px; background: var(--sel); border-bottom: 1px solid var(--line); }
+.capture-bar p { flex: 1 1 200px; margin: 0; overflow-wrap: anywhere; }
+.capture-bar small { color: var(--dim); font-size: 13px; }
+body[data-capture] :is(.pulse, #pause, #clear, #d-mute) { display: none; }
+body[data-tab="items"] .capture-bar { display: none; }
+.settings p { margin: 8px 0; color: var(--dim); font-size: 13px; }
+.settings .wide-btn { width: 100%; }
+.drop {
+    position: fixed; inset: 12px; z-index: 30;
+    display: grid; place-content: center;
+    background: color-mix(in srgb, var(--bg) 85%, transparent);
+    border: 2px dashed var(--focus); border-radius: 10px;
+    font-size: 16px; font-weight: 600;
+    pointer-events: none;
+}
+
 /* ---- Settings ---- */
 .settings {
     position: fixed; top: 58px; right: 16px; z-index: 20;
@@ -438,7 +455,7 @@ button.item-row[aria-pressed="true"] { background: var(--sel); }
     <div class="group actions">
         <button id="pause" class="btn" aria-pressed="false">Pause</button>
         <button id="clear" class="btn">Clear</button>
-        <button id="export" class="btn">Export</button>
+        <button id="export" class="btn" aria-expanded="false" aria-controls="files">Save / Open</button>
         <button id="settings-btn" class="btn icon" aria-expanded="false" aria-controls="settings" title="Settings" aria-label="Settings">
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 4h7M12 4h2M2 12h2M7 12h7"/><circle cx="10.5" cy="4" r="1.5"/><circle cx="5.5" cy="12" r="1.5"/></svg>
         </button>
@@ -504,6 +521,11 @@ button.item-row[aria-pressed="true"] { background: var(--sel); }
     </div>
 </section>
 
+<div class="capture-bar" id="capture-bar" role="status" hidden>
+    <p>Viewing a saved capture <small id="capture-info"></small></p>
+    <button class="btn" id="capture-close">Back to live</button>
+</div>
+
 <main class="main" id="main">
     <div class="list-wrap">
         <div id="list" class="list" tabindex="0" aria-label="Packets, use arrow keys to move">
@@ -536,6 +558,27 @@ button.item-row[aria-pressed="true"] { background: var(--sel); }
     <span id="count">No packets yet</span>
     <span id="note"></span>
 </footer>
+
+<div class="drop" id="drop" hidden>Drop a capture file to open it</div>
+
+<div id="files" class="settings" hidden role="dialog" aria-label="Save or open packets">
+    <h3>Save the packets shown now</h3>
+    <div class="seg" id="save-as">
+        <button data-as="capture" aria-pressed="true">Capture file</button>
+        <button data-as="text" aria-pressed="false">Text</button>
+    </div>
+    <p id="save-hint"></p>
+    <label class="switch">
+        <span>Leave out chat and commands<small>Commands can hold passwords, like /login</small></span>
+        <input type="checkbox" id="save-private" checked>
+    </label>
+    <p>Look before you share: the file can still show coordinates, player names and what is in your inventory.</p>
+    <button class="btn wide-btn" id="save-btn">Save</button>
+    <h3>Open a capture file</h3>
+    <button class="btn wide-btn" id="open-btn">Choose a file</button>
+    <input type="file" id="open-file" accept=".json,application/json" hidden>
+    <p>Or drop the file on the page. Up to 100 MB.</p>
+</div>
 
 <div id="settings" class="settings" hidden role="dialog" aria-label="Settings">
     <h3>Capture</h3>
@@ -616,6 +659,8 @@ const els = {
     tabPackets: $('tab-packets'), tabItems: $('tab-items'), tabWarns: $('tab-warns'), items: $('items'), itemsInfo: $('items-info'),
     testBtn: $('test-btn'), warns: $('warns'), result: $('result'), itemRows: $('item-rows'), itemsEmpty: $('items-empty'), itemsHead: $('items-head'),
     history: $('item-history'), hName: $('h-name'), hId: $('h-id'), hCopy: $('h-copy'), hFind: $('h-find'), hClose: $('h-close'), events: $('events'),
+    files: $('files'), saveAs: $('save-as'), saveHint: $('save-hint'), savePrivate: $('save-private'), saveBtn: $('save-btn'),
+    openBtn: $('open-btn'), openFile: $('open-file'), drop: $('drop'), captureBar: $('capture-bar'), captureInfo: $('capture-info'), captureClose: $('capture-close'),
     sDupes: $('s-dupes'), ignoredBox: $('ignored-box'), ignored: $('ignored'),
     sMove: $('s-move'), sDeep: $('s-deep'), sTooltips: $('s-tooltips'), sMcp: $('s-mcp'), mcp: $('mcp'), sStack: $('s-stack'), sTheme: $('s-theme'), muteForm: $('mute-form'), muteInput: $('mute-input'), muted: $('muted'),
 };
@@ -640,6 +685,7 @@ const state = {
     follow: true,         // stick to the newest packet (bottom or top edge)
     unseen: 0,
     added: 0,             // packets added to the view in the current batch
+    capture: null,        // the opened capture file; state.packets are its packets then, see live
     lastKey: null,        // JSON of the newest packet's data, only computed when needed for grouping
 };
 const isLive = () => state.sort === 'bottom' || state.sort === 'top';
@@ -686,6 +732,7 @@ function handle(m) {
         els.sDeep.checked = state.deep;
         state.tooltips = m.itemTooltips !== false;
         els.sTooltips.checked = state.tooltips;
+        state.versions = { modVersion: String(m.modVersion || ''), minecraft: String(m.minecraft || '') };
         state.muted = Array.isArray(m.silencedPackets) ? m.silencedPackets : [];
         state.mcp = m.mcp || null;
         state.dupeMessages = !!m.dupeMessages;
@@ -724,7 +771,7 @@ function categorize(name) {
 }
 
 function addPacket(m) {
-    const last = state.packets[state.packets.length - 1];
+    const last = live.packets[live.packets.length - 1];
     if (state.stack && last && last.dir === m.direction && last.name === m.name) {
         const key = JSON.stringify(m.data);
         if (state.lastKey === null) state.lastKey = JSON.stringify(last.data);
@@ -739,9 +786,22 @@ function addPacket(m) {
         state.lastKey = null;
     }
 
+    const p = makePacket(m);
+    for (const name of p.players) addPlayer(live.players, name);
+    live.packets.push(p);
+    if (state.capture) return;   // collected for later, the list shows the capture
+    if (matches(p)) {
+        state.view.push(p);
+        state.added++;
+        if (!state.follow && isLive()) state.unseen++;
+    }
+    dirty = true;
+}
+
+function makePacket(m) {
     const cls = m.class || '';
     const simple = cls.slice(Math.max(cls.lastIndexOf('.'), cls.lastIndexOf('$')) + 1);
-    const p = {
+    return {
         seq: ++state.seq,
         dir: m.direction === 'IN' ? 'in' : 'out',
         name: m.name,
@@ -752,22 +812,22 @@ function addPacket(m) {
         count: 1,
         me: m.me === true || m.direction !== 'IN',
         players: Array.isArray(m.players) ? m.players.filter((n) => typeof n === 'string') : [],
+        chat: m.chat === true,   // a bundle with chat in it
         cat: categorize(m.name),
         hay: (m.name + ' ' + cls).toLowerCase(),
     };
-    for (const name of p.players) if (!knownPlayers.has(name)) { knownPlayers.add(name); playersChanged = true; }
-    state.packets.push(p);
-    if (matches(p)) {
-        state.view.push(p);
-        state.added++;
-        if (!state.follow && isLive()) state.unseen++;
-    }
-    dirty = true;
 }
 
 // ---------------------------------------------------------------- players
 // Names come from the mod: it knows which player an entity id belongs to
-const knownPlayers = new Set();
+let knownPlayers = new Set();   // of the packets in the list
+/** What the game sends, also while an opened capture is in the list. */
+const live = { packets: state.packets, players: knownPlayers };
+function addPlayer(names, name) {
+    if (names.has(name)) return;
+    names.add(name);
+    if (names === knownPlayers) playersChanged = true;
+}
 let playersChanged = false;
 function updatePlayerMenu() {
     // Changing the options would close the menu while you are choosing; it catches up when you leave it
@@ -794,6 +854,11 @@ function aboutLabel(p) {
 }
 
 function afterBatch() {
+    if (state.capture) {
+        if (live.packets.length > MAX_PACKETS) live.packets.splice(0, live.packets.length - MAX_PACKETS);
+        schedule();
+        return;
+    }
     updatePlayerMenu();
     const extra = state.packets.length - MAX_PACKETS;
     let cut = 0;
@@ -910,7 +975,7 @@ function matches(p) {
     const f = state.filter;
     if (p.dir === 'in' ? !f.in : !f.out) return false;
     if (f.cat !== 'all' && p.cat !== f.cat) return false;
-    if (state.muted.includes(p.name)) return false;
+    if (!state.capture && state.muted.includes(p.name)) return false;
     if (f.time && (p.time < f.time[0] || p.time > f.time[1])) return false;
     if (f.player === 'me' ? !p.me : f.player !== 'all' && !p.players.includes(f.player.slice(2))) return false;
     if (f.regex) return f.regex.test(searchText(p));
@@ -1045,7 +1110,9 @@ els.latest.addEventListener('click', () => {
 
 function updateEmpty() {
     let title = '', body = '';
-    if (!state.connected) {
+    if (state.capture && !state.packets.length) {
+        title = 'This capture has no packets';
+    } else if (!state.capture && !state.connected) {
         title = "Can't reach Minecraft";
         body = 'Start the game with PacketSpy installed. This page reconnects by itself.';
     } else if (state.packets.length === 0) {
@@ -1241,11 +1308,12 @@ function renderCutNote(p) {
     els.dFull.disabled = false;
     els.dFull.textContent = 'Show full text';
     const longest = Math.max(0, ...pending.map((c) => c.length || 0));
+    const inFile = 'the full data was not saved in this capture.';
     els.dCutText.textContent = pending.length
         ? (pending.length === 1
             ? `A long value is shortened here (${longest.toLocaleString()} characters in full).`
             : `${pending.length} long values are shortened here (up to ${longest.toLocaleString()} characters).`)
-        : `${gone === 1 ? 'A long value' : gone + ' long values'} can't be shown in full: Minecraft no longer keeps the text. Capture the packet again and open it sooner.`;
+        : `${gone === 1 ? 'A long value' : gone + ' long values'} can't be shown in full: ${state.capture ? inFile : 'Minecraft no longer keeps the text. Capture the packet again and open it sooner.'}`;
 
     // Byte arrays
     const bytesPending = pendingCuts(p, 'bytes');
@@ -1262,7 +1330,7 @@ function renderCutNote(p) {
         ? `Byte data: ${bytesPending.length === 1 ? '' : bytesPending.length + ' arrays, '}${total.toLocaleString()} bytes.`
         : loaded
             ? `Byte data is shown as hex${bytesGone ? `, ${bytesGone} ${bytesGone === 1 ? 'array is' : 'arrays are'} no longer kept by Minecraft` : ''}.`
-            : `Byte data can't be shown: Minecraft no longer keeps it. Capture the packet again and open it sooner.`;
+            : `Byte data can't be shown: ${state.capture ? inFile : 'Minecraft no longer keeps it. Capture the packet again and open it sooner.'}`;
 }
 
 els.dFull.addEventListener('click', async () => {
@@ -1425,7 +1493,7 @@ els.pause.addEventListener('click', () => {
 });
 
 els.clear.addEventListener('click', () => {
-    state.packets = [];
+    state.packets = live.packets = [];
     state.view = [];
     state.lastKey = null;
     state.unseen = 0;
@@ -1435,33 +1503,213 @@ els.clear.addEventListener('click', () => {
     requestResort(true);
 });
 
-els.export.addEventListener('click', async () => {
-    // Same order as on screen; in name / most common order every packet of every type is included
-    const packets = state.sort === 'top' ? state.view.slice().reverse()
+// ---------------------------------------------------------------- save and open
+const CAPTURE_FORMAT = 'packetspy-capture', CAPTURE_VERSION = 1;
+const MAX_CAPTURE_BYTES = 100 * 1024 * 1024, MAX_CAPTURE_PACKETS = 200_000, MAX_DEPTH = 500;
+let saveAs = 'capture';
+
+function toggleFiles(open) {
+    if (open) {
+        toggleSettings(false);
+        els.files.style.top = els.export.closest('.bar').getBoundingClientRect().bottom + 6 + 'px';
+        renderSave();
+    }
+    els.files.hidden = !open;
+    els.export.setAttribute('aria-expanded', String(open));
+}
+function renderSave() {
+    for (const button of els.saveAs.children) setPressed(button, button.dataset.as === saveAs);
+    els.saveHint.textContent = (saveAs === 'capture' ? 'Can be opened here again, also on another PC. ' : 'To read or search in a text editor. ')
+        + `${state.view.length.toLocaleString()} ${state.view.length === 1 ? 'packet matches' : 'packets match'} your filters.`;
+}
+els.export.addEventListener('click', (e) => { e.stopPropagation(); toggleFiles(els.files.hidden); });
+for (const button of els.saveAs.children) {
+    button.addEventListener('click', () => {
+        saveAs = button.dataset.as;
+        els.savePrivate.checked = saveAs === 'capture';
+        renderSave();
+    });
+}
+
+/** Chat, commands (also half-typed ones) and what you fill in on a dialog, which can be a login. */
+const isPrivate = (p) => p.cat === 'chat' || p.chat || p.name === 'custom_click_action';
+
+function toText(packets) {
+    const parts = [`PacketSpy export, ${new Date().toLocaleString()}\n\n`];
+    for (const p of packets) {
+        parts.push(`${clock(p.time)}  ${p.dir.padEnd(3)}  ${p.name}${p.count > 1 ? '  x' + p.count : ''}  (${p.cls})\n${JSON.stringify(p.data, null, 2)}\n\n`);
+    }
+    return new Blob(parts, { type: 'text/plain' });
+}
+
+function toCapture(packets) {
+    // A capture that is saved again keeps the versions it was made with
+    const { modVersion, minecraft } = state.capture || state.versions || { modVersion: '', minecraft: '' };
+    const head = JSON.stringify({ format: CAPTURE_FORMAT, version: CAPTURE_VERSION, modVersion, minecraft, exported: new Date().toISOString(), markers: [] });
+    const parts = [head.slice(0, -1), ',"packets":['];
+    packets.forEach((p, i) => {
+        const out = { time: p.time, direction: p.dir === 'in' ? 'IN' : 'OUT', name: p.name, class: p.cls, data: p.data };
+        if (p.count > 1) out.count = p.count;
+        if (p.me && p.dir === 'in') out.me = true;
+        if (p.players.length) out.players = p.players;
+        if (p.chat) out.chat = true;
+        const cuts = (p.cuts || []).filter((c) => !c.loaded);
+        if (cuts.length) out.shortened = cuts.map(kindOf);
+        parts.push((i ? ',\n' : '\n') + JSON.stringify(out));
+    });
+    parts.push('\n]}\n');
+    return new Blob(parts, { type: 'application/json' });
+}
+
+async function saveFile() {
+    const capture = saveAs === 'capture';
+    // Text: same order as on screen; in name / most common order every packet of every type is included.
+    // A capture file is always in the order the packets came
+    const shown = capture ? state.view
+        : state.sort === 'top' ? state.view.slice().reverse()
         : state.groups ? state.groups.flatMap((g) => g.items)
         : state.view;
-    const total = packets.length;
-    if (total === 0) { note('Nothing to export, no packets match the filters'); return; }
-    let warning = '';
+    const packets = els.savePrivate.checked ? shown.filter((p) => !isPrivate(p)) : shown.slice();
+    if (!packets.length) {
+        note(shown.length ? 'Nothing to save, only chat and commands match the filters' : 'Nothing to save, no packets match the filters');
+        return;
+    }
+    let warning = shown.length > packets.length ? `, left out ${(shown.length - packets.length).toLocaleString()} with chat or commands` : '';
     if (packets.some((p) => pendingCuts(p, 'text').length)) {
         note('Getting the full text of long values…');
         try { await loadFullText(packets); }
-        catch { warning = ', long text is shortened (could not reach Minecraft)'; }
+        catch { warning += ', long text is shortened (could not reach Minecraft)'; }
     }
     const gone = goneCount(packets);
-    if (gone && !warning) warning = `, ${gone.toLocaleString()} long ${gone === 1 ? 'value is' : 'values are'} shortened (no longer kept by Minecraft)`;
-    const lines = [`PacketSpy export, ${new Date().toLocaleString()}`, ''];
-    for (const p of packets) {
-        lines.push(`${clock(p.time)}  ${p.dir.padEnd(3)}  ${p.name}${p.count > 1 ? '  x' + p.count : ''}  (${p.cls})`);
-        lines.push(JSON.stringify(p.data, null, 2), '');
+    if (gone) warning += `, ${gone.toLocaleString()} long ${gone === 1 ? 'value is' : 'values are'} shortened`;
+    const blob = capture ? toCapture(packets) : toText(packets);
+    if (capture && blob.size > MAX_CAPTURE_BYTES) {
+        note('Not saved: the capture is over 100 MB, too big to open again. Filter out some packets first');
+        return;
     }
-    const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/plain' }));
+    const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `packetspy-${Date.now()}.txt`;
+    a.download = `packetspy-${Date.now()}${capture ? '.packetspy.json' : '.txt'}`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    note(`Exported ${total.toLocaleString()} packets${warning}`);
+    note(`Saved ${packets.length.toLocaleString()} ${packets.length === 1 ? 'packet' : 'packets'}${warning}`);
+}
+els.saveBtn.addEventListener('click', async () => {
+    els.saveBtn.disabled = true;
+    try { await saveFile(); toggleFiles(false); }
+    catch { note('Could not save the file'); }
+    finally { els.saveBtn.disabled = false; }
+});
+
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+function tooDeep(value, left = MAX_DEPTH) {
+    if (value === null || typeof value !== 'object') return false;
+    if (left === 0) return true;
+    for (const key in value) if (tooDeep(value[key], left - 1)) return true;
+    return false;
+}
+
+/** Reads a capture file. The file can come from anyone: check every field, throw an Error with text to show. */
+function parseCapture(text) {
+    let file;
+    try { file = JSON.parse(text); } catch { throw new Error('This file is not a PacketSpy capture, or it is damaged'); }
+    if (!isObject(file) || file.format !== CAPTURE_FORMAT) throw new Error('This file is not a PacketSpy capture');
+    if (!Number.isInteger(file.version) || file.version < 1) throw new Error('This capture file is damaged');
+    if (file.version > CAPTURE_VERSION) throw new Error('This capture was saved by a newer PacketSpy. Update PacketSpy to open it');
+    if (!Array.isArray(file.packets)) throw new Error('This capture file is damaged');
+    if (file.packets.length > MAX_CAPTURE_PACKETS) throw new Error(`This capture has more than ${MAX_CAPTURE_PACKETS.toLocaleString()} packets, too many to show`);
+    const isTime = (time) => typeof time === 'number' && time >= 0 && time <= 8.64e15;
+    const packets = file.packets.map((m, i) => {
+        if (!isObject(m) || typeof m.name !== 'string' || !m.name || m.name.length > 500 || !isTime(m.time) || (m.direction !== 'IN' && m.direction !== 'OUT')
+            || (m.class !== undefined && typeof m.class !== 'string') || tooDeep(m.data)) {
+            throw new Error(`This capture file is damaged (packet ${i + 1})`);
+        }
+        const p = makePacket({ ...m, class: (m.class || '').slice(0, 500), data: m.data === undefined ? null : m.data, cuts: null });
+        if (Number.isSafeInteger(m.count) && m.count > 1) p.count = m.count;
+        // Only what the file has can be shown: its ids mean nothing to the game that is running now
+        if (Array.isArray(m.shortened)) p.cuts = m.shortened.slice(0, 1000).map((kind) => ({ id: 0, path: [], gone: true, kind: kind === 'bytes' ? 'bytes' : 'text' }));
+        return p;
+    });
+    const short = (value) => (typeof value === 'string' ? value.slice(0, 60) : '');
+    return {
+        packets,
+        markers: Array.isArray(file.markers) ? file.markers.filter((k) => isObject(k) && isTime(k.time)) : [],
+        modVersion: short(file.modVersion), minecraft: short(file.minecraft), exported: Date.parse(short(file.exported)),
+    };
+}
+
+let opening = 0;
+async function openCapture(file) {
+    const turn = ++opening;
+    if (file.size > MAX_CAPTURE_BYTES) { note('This file is over 100 MB, too big to open'); return; }
+    let capture;
+    note('Opening…');
+    try {
+        const text = await file.text();
+        if (turn !== opening) return;   // another file was chosen meanwhile
+        capture = parseCapture(text);
+    } catch (e) {
+        if (turn === opening) note(e instanceof DOMException ? 'Could not read the file' : e.message);
+        return;
+    }
+    // Player and time belong to one set of packets, so live gets its own back later
+    const before = state.capture ? state.capture.before : { player: state.filter.player, time: state.filter.time };
+    state.capture = { modVersion: capture.modVersion, minecraft: capture.minecraft, before };
+    const facts = [file.name, capture.minecraft && `Minecraft ${capture.minecraft}`,
+        Number.isNaN(capture.exported) ? '' : `saved ${new Date(capture.exported).toLocaleString()}`];
+    els.captureInfo.textContent = facts.filter(Boolean).join(', ');
+    const players = new Set(capture.packets.flatMap((p) => p.players));
+    showPackets(capture.packets, players, { player: 'all', time: null });
+    toggleFiles(false);
+    showTab('packets');
+    note(`Opened ${capture.packets.length.toLocaleString()} ${capture.packets.length === 1 ? 'packet' : 'packets'}. New packets are still collected`);
+}
+
+function closeCapture() {
+    if (!state.capture) return;
+    const { before } = state.capture;
+    state.capture = null;
+    showPackets(live.packets, live.players, before);
+    note('');
+}
+
+/** Puts another set of packets in the list: a capture, or the live ones again. */
+function showPackets(packets, players, { player, time }) {
+    document.body.toggleAttribute('data-capture', !!state.capture);
+    els.captureBar.hidden = !state.capture;
+    closeDetails();
+    state.packets = packets;
+    state.expanded.clear();
+    state.added = 0;
+    knownPlayers = players;
+    playersChanged = true;
+    state.filter.player = player;
+    updatePlayerMenu();
+    setTimeFilter(time);
+    measure();
+    schedule();
+}
+
+els.captureClose.addEventListener('click', closeCapture);
+els.openBtn.addEventListener('click', () => els.openFile.click());
+els.openFile.addEventListener('change', () => {
+    const file = els.openFile.files[0];
+    els.openFile.value = '';   // so the same file can be chosen again
+    if (file) openCapture(file);
+});
+const hasFiles = (e) => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+window.addEventListener('dragover', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    els.drop.hidden = false;
+});
+window.addEventListener('dragleave', (e) => { if (!e.relatedTarget) els.drop.hidden = true; });
+window.addEventListener('drop', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();   // or the browser would leave this page and show the file
+    els.drop.hidden = true;
+    if (e.dataTransfer.files.length) openCapture(e.dataTransfer.files[0]);
 });
 
 function updateStatus() {
@@ -1480,6 +1728,7 @@ function note(text) {
 
 // ---------------------------------------------------------------- settings
 function toggleSettings(open) {
+    if (open) toggleFiles(false);
     els.settings.style.top = els.settingsBtn.closest('.bar').getBoundingClientRect().bottom + 6 + 'px';
     els.settings.hidden = !open;
     els.settingsBtn.setAttribute('aria-expanded', String(open));
@@ -1487,6 +1736,7 @@ function toggleSettings(open) {
 els.settingsBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleSettings(els.settings.hidden); });
 document.addEventListener('click', (e) => {
     if (!els.settings.hidden && !els.settings.contains(e.target)) toggleSettings(false);
+    if (!els.files.hidden && !els.files.contains(e.target)) toggleFiles(false);
 });
 
 els.sMove.addEventListener('change', () => {
@@ -1714,6 +1964,7 @@ document.addEventListener('keydown', (e) => {
         els.q.focus();
     } else if (e.key === 'Escape') {
         if (!els.settings.hidden) toggleSettings(false);
+        else if (!els.files.hidden) { toggleFiles(false); els.export.focus(); }
         else if (!els.items.hidden) selectItem(null);
         else if (!els.details.hidden) closeDetails();
     }
@@ -1856,7 +2107,7 @@ function renderResult() {
     facts.append(el('dt', { textContent: 'Corrected by the server' }), el('dd', { textContent: r.corrected.length
         ? r.corrected.map((c) => `${c.where} at ${shortClock(c.time)}`).join(', ') : 'nothing' }));
     const show = el('button', { className: 'btn', textContent: 'Show packets from this test' });
-    show.addEventListener('click', () => { setTimeFilter([r.from, r.to]); showTab('packets'); });
+    show.addEventListener('click', () => { closeCapture(); setTimeFilter([r.from, r.to]); showTab('packets'); });
     const close = el('button', { className: 'btn', textContent: 'Close' });
     close.addEventListener('click', () => { items.result = null; renderResult(); });
     els.result.replaceChildren(el('h3', { textContent: `Test from ${shortClock(r.from)} to ${shortClock(r.to)}` }), facts,
@@ -1895,6 +2146,7 @@ els.timeFilter.addEventListener('click', () => setTimeFilter(null));
 els.hClose.addEventListener('click', () => selectItem(null));
 els.hCopy.addEventListener('click', async () => { await copyText(items.selected); note('Copied the ID'); });
 els.hFind.addEventListener('click', () => {
+    closeCapture();
     // Item data has a UUID either as text or as four numbers: [I;1,2,3,4]
     const hex = items.selected.replaceAll('-', '');
     const ints = [0, 8, 16, 24].map((i) => parseInt(hex.slice(i, i + 8), 16) | 0);
