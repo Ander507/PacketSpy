@@ -63,6 +63,19 @@ dependencies {
 
     implementation "org.java-websocket:Java-WebSocket:${project.java_websocket_version}"
     include "org.java-websocket:Java-WebSocket:${project.java_websocket_version}"
+
+    testImplementation platform("org.junit:junit-bom:5.13.4")
+    testImplementation "org.junit.jupiter:junit-jupiter"
+    testRuntimeOnly "org.junit.platform:junit-platform-launcher"
+}
+
+// Unit tests (src/test) are for the classes that don't need a running game
+sourceSets.test {
+    compileClasspath += sourceSets.client.output + sourceSets.client.compileClasspath
+    runtimeClasspath += sourceSets.client.output + sourceSets.client.runtimeClasspath
+}
+tasks.named('test') {
+    useJUnitPlatform()
 }
 
 // ---------------------------------------------------------------------------

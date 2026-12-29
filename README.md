@@ -2,7 +2,7 @@
 
 PacketSpy is a **client-side Fabric mod** for Minecraft that shows every network packet the game sends and receives, live, in a web page. It works in singleplayer and on multiplayer servers, for **Minecraft 1.21 – 1.21.11 and 26.1 – 26.3**.
 
-In game, press **F12** (or open `http://127.0.0.1:8888`) to open the web UI. There you can search, filter by direction and category, sort by time or packet type, open a packet to see all its fields as JSON, mute noisy packets and export what you see.
+In game, press **F12** (or open `http://127.0.0.1:8888`) to open the web UI. There you can search, filter by direction, category and player, sort by time or packet type, open a packet to see all its fields as JSON, mute noisy packets and export what you see.
 
 This README is the main reference for the project, written so that a person or an AI assistant can understand and change the code without reading all of it first. `SUMMARY.md` and `mod_summary.md` are older store-page texts and are out of date.
 
@@ -74,6 +74,7 @@ src/client/java/org/ander507/packetspy/
   client/PacketSpyServer.java          WebSocket server: queue, sender thread, JSON formatting, origin check, settings messages
   client/PacketSpyHttpServer.java      Serves /web/* from the jar; fills the WebSocket port into index.html
   client/PacketSerializer.java         Reflection: any object → JSON (fields, records, lists, maps), with size limits
+  client/PlayerNames.java              Which players a packet is about, for the player filter
   client/NameTable.java                Turns obfuscated names (class_1234, field_5678, comp_9012) into readable ones
   client/PacketSpyConfig.java          Reads/writes config/packetspy.json
   client/McpServer.java                Opt-in MCP server for AI tools (127.0.0.1 only, token, read-only)
@@ -121,6 +122,8 @@ Packets arrive in batches (a JSON array):
     "name": "move_player_pos",                 // packet id without "minecraft:", same on every version
     "class": "net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket$PositionAndOnGround",
     "time": 1790959605131,                     // ms since epoch, when the mod captured it
+    "me": true,                                // sent by you or about you; left out when not
+    "players": ["Steve"],                      // other players it is about (at most 200); left out when none
     "data": { "x": -3.5, "y": -60.0, "z": -1.5, "onGround": false }
   },
   { "type": "dropped", "count": 42 }           // packets skipped because the queue was full
@@ -256,7 +259,7 @@ There are no unit tests. Testing means compile and binary checks (`check_version
   The server runs in `run/prod-server-<mc>/`. Set `online-mode=false` and `white-list=false` in its `server.properties` (26.3 servers turn the whitelist on by default) and `eula=true` in `eula.txt`. `-PmodJar=path\to\jar` runs another PacketSpy jar instead of the one just built, for example an older release.
 * Then open `http://127.0.0.1:8888`, or connect a script to `ws://127.0.0.1:8887` and count the packets.
 
-Already verified: multiplayer capture on 1.21.3, 1.21.8, 1.21.10, 1.21.11 and 26.2, with readable names and foreign origins rejected; singleplayer capture on 26.4.1. `verifyJar` passes for all 19 versions.
+Already verified: multiplayer capture on 1.21.3, 1.21.8, 1.21.10, 1.21.11 and 26.2, with readable names and foreign origins rejected; singleplayer capture on 26.4.1; the player filter with two extra (simulated) players in a real world on 1.21.8 and 26.4.1. `verifyJar` passes for all 19 versions.
 
 ---
 
@@ -273,6 +276,7 @@ One self-contained file: no frameworks, no web fonts, no network requests beside
 * **Categories** come from regex rules on the packet id (`CATEGORY_RULES`, first match wins): Player, Entities, World, Inventory, Chat, Connection, Other.
 * **Waveform.** 120 buckets of 500 ms on a canvas: incoming drawn up, outgoing drawn down, square-root scale. It keeps showing traffic while the list is paused.
 * **Search** looks at names and class names, or with **Inside packets** also at the packet data (`searchText`, made on first use and kept on the packet). JSON escapes are removed from both sides, so typed text and text copied from the details panel both match. Text the mod shortened is only searched up to the cut until it is loaded; the status line says so.
+* **Player filter** (`#player`). The mod decides who a packet is about (`PlayerNames`) and sends `me` and `players` with it; the page only filters on them. Entity ids come from the game once a second and from the packets themselves. Only the packets listed in `ENTITY_FIELDS` are looked at, with the field names of both Yarn and Mojang, so an unrelated `id` is never mistaken for a player. A `login` packet or a new connection clears everything, because ids start over. `system_chat` counts when it contains a known player's name as a whole word. Limits: the "joined the game" line of a player is not matched, because it arrives before the server says who they are; many packets (blocks, sounds) don't say who caused them. Unit tests: `gradlew test`.
 * **Details panel.** Builds highlighted JSON from text nodes, with Copy JSON (falls back to `execCommand` on non-secure LAN pages) and Mute.
 * **Saved in `localStorage`:** `packetspy.theme`, `packetspy.stack`, `packetspy.cat`, `packetspy.sort`, `packetspy.inside`.
 * **Theme colors:** CSS variables on `:root`. Dark is the default; light is set by `data-theme="light"` or by the system setting when the theme is `system`. Color only ever means direction (`--in` cyan, `--out` orange).

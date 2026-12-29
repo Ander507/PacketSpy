@@ -5,6 +5,8 @@
 ### New
 *   **Minecraft 26.4 and 26.4.1**.
 *   **Search inside packets**: turn on **Inside packets** next to the search box to find any item, player name, chat text or number in the packet data, not just packet names.
+*   **Filter by player**: the new **Player** menu shows only packets about you, or about one other player. Every packet also shows who it is about.
+    *   What other players send goes to the server, never to your game. You see what the server tells you about them: moving, gear, effects, chat, joining and leaving. Players far away show very little.
 
 ## Version 2.5 - Full Data and AI Tools
 

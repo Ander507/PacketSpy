@@ -11,7 +11,9 @@ import java.net.InetSocketAddress;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -25,6 +27,7 @@ import org.java_websocket.WebSocket;
 import org.java_websocket.drafts.Draft;
 import org.java_websocket.exceptions.InvalidDataException;
 import org.java_websocket.framing.CloseFrame;
+import net.minecraft.network.protocol.game.ClientboundBundlePacket;
 import org.java_websocket.handshake.ClientHandshake;
 import org.java_websocket.handshake.ServerHandshakeBuilder;
 import org.java_websocket.server.WebSocketServer;
@@ -48,6 +51,10 @@ public class PacketSpyServer extends WebSocketServer {
     private final FullTextStore fullTexts = new FullTextStore(FullTextStore.DEFAULT_MAX_CHARS);
     /** Byte arrays from packets, for the page's "Show bytes". Kept apart so chunk data can't push out text. */
     private final FullTextStore fullBytes = new FullTextStore(FullTextStore.DEFAULT_MAX_BYTES);
+    /** Which players a packet is about, for the page's player filter. */
+    private final PlayerNames playerNames = new PlayerNames();
+    /** Most names listed on one packet (joining a big server sends everyone at once). */
+    private static final int MAX_PLAYERS = 200;
     /** Most ids one getFullText request may ask for (an export of many packets asks for all of theirs). */
     private static final int MAX_FULL_TEXT_IDS = 10_000;
 
@@ -82,6 +89,10 @@ public class PacketSpyServer extends WebSocketServer {
 
     PacketHistory history() {
         return history;
+    }
+
+    PlayerNames playerNames() {
+        return playerNames;
     }
 
     FullTextStore fullTexts() {
@@ -162,6 +173,8 @@ public class PacketSpyServer extends WebSocketServer {
         Class<?> type = packet.getClass();
         String className = NameTable.className(type);
         String name = packetName(packet, className);
+        // Before the mute check: a muted packet can still tell us who is who
+        PlayerNames.Match match = playersIn(captured.direction(), name, packet);
 
         List<String> silenced = PacketSpyConfig.silencedPackets;
         if (silenced.contains(name) || silenced.contains(className) || silenced.contains(NameTable.simpleClassName(type))
@@ -175,6 +188,12 @@ public class PacketSpyServer extends WebSocketServer {
         json.addProperty("name", name);
         json.addProperty("class", className);
         json.addProperty("time", captured.time());
+        if (match.me()) json.addProperty("me", true);
+        if (!match.players().isEmpty()) {
+            JsonArray players = new JsonArray();
+            match.players().stream().limit(MAX_PLAYERS).forEach(players::add);
+            json.add("players", players);
+        }
         try {
             PacketSerializer.Result result = PacketSerializer.serialize(packet, fullTexts, fullBytes);
             json.add("data", result.data());
@@ -183,6 +202,18 @@ public class PacketSpyServer extends WebSocketServer {
             json.addProperty("data", "Error serializing: " + t);
         }
         return json;
+    }
+
+    private PlayerNames.Match playersIn(String direction, String name, Packet<?> packet) {
+        if (!(packet instanceof ClientboundBundlePacket bundle)) return playerNames.match(direction, name, packet);
+        boolean me = false;
+        Set<String> players = new LinkedHashSet<>();
+        for (Packet<?> part : bundle.subPackets()) {
+            PlayerNames.Match match = playerNames.match(direction, packetName(part, NameTable.className(part.getClass())), part);
+            me |= match.me();
+            players.addAll(match.players());
+        }
+        return new PlayerNames.Match(me, players);
     }
 
     /**

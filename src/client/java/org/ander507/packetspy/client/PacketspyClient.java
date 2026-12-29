@@ -9,7 +9,10 @@ import java.net.NetworkInterface;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -57,9 +60,25 @@ public class PacketspyClient implements ClientModInitializer {
             while (openWebUIKey.consumeClick()) {
                 openWebUI(client);
             }
+            if (++ticks % 20 == 0) updatePlayerNames(client);
         });
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> stopServers());
 	}
+
+    private static int ticks;
+
+    /** Tells the player filter who is around, so it also knows players who joined before the page was opened. */
+    private static void updatePlayerNames(Minecraft client) {
+        PacketSpyServer server = packetSpyServer;
+        if (server == null || !server.isCapturing() || client.level == null || client.player == null || client.getConnection() == null) {
+            return;
+        }
+        Map<Integer, UUID> players = new HashMap<>();
+        Map<UUID, String> online = new HashMap<>();
+        client.level.players().forEach(player -> players.put(player.getId(), player.getUUID()));
+        client.getConnection().getOnlinePlayers().forEach(info -> PlayerNames.addProfile(online, info.getProfile()));
+        server.playerNames().update(client.getConnection(), client.player.getId(), client.player.getUUID(), players, online);
+    }
 
     /** Called from the network thread for every packet the client sends or receives. */
     static void capture(String direction, Packet<?> packet) {

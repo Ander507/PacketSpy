@@ -202,6 +202,8 @@ button, input { font: inherit; color: inherit; }
 .row.in .d { color: var(--in); }
 .row.out .d { color: var(--out); }
 .row .n { overflow: hidden; text-overflow: ellipsis; }
+.row .n b { font-weight: 400; margin-left: 10px; }
+.row .n b:empty { display: none; }
 .row .n i { font-style: normal; color: var(--dim); margin-left: 10px; }
 .row .x { color: var(--dim); font-variant-numeric: tabular-nums; }
 /* name / most common order: packet type rows and the packets under an opened type */
@@ -335,6 +337,9 @@ button, input { font: inherit; color: inherit; }
     .filters { padding-right: 12px; gap: 6px; }
     .sort span { display: none; }
     .sort select { padding: 0 4px; font-size: 13px; }
+    .filters { flex-wrap: wrap; justify-content: flex-end; padding-bottom: 6px; }
+    .cats { flex-basis: 100%; }
+    .filters .sort:not(:last-child) { margin-right: auto; padding-left: 12px; }
     .row { grid-template-columns: 0 30px minmax(0, 1fr) auto; gap: 8px; padding: 0 12px; font-size: 14px; }
     .row .t { visibility: hidden; }
     .row .n i { display: none; }
@@ -389,6 +394,13 @@ button, input { font: inherit; color: inherit; }
 
 <div class="filters">
     <nav class="cats" id="cats" aria-label="Category"></nav>
+    <label class="sort" title="Packets about one player. Packets other players send go to the server, never to your game, so you only see what the server tells you about them.">
+        <span>Player</span>
+        <select id="player" aria-label="Show packets about a player">
+            <option value="all">Everyone</option>
+            <option value="me">Me</option>
+        </select>
+    </label>
     <label class="sort">
         <span>Sort</span>
         <select id="sort" aria-label="Sort packets">
@@ -500,7 +512,7 @@ const els = {
     dCopy: $('d-copy'), dMute: $('d-mute'), dClose: $('d-close'),
     dCut: $('d-cut'), dCutText: $('d-cut-text'), dFull: $('d-full'),
     dBytes: $('d-bytes'), dBytesText: $('d-bytes-text'), dLoadBytes: $('d-load-bytes'), dHex: $('d-hex'),
-    count: $('count'), note: $('note'), searchAll: $('search-all'),
+    count: $('count'), note: $('note'), searchAll: $('search-all'), player: $('player'),
     sMove: $('s-move'), sDeep: $('s-deep'), sTooltips: $('s-tooltips'), sMcp: $('s-mcp'), mcp: $('mcp'), sStack: $('s-stack'), sTheme: $('s-theme'), muteForm: $('mute-form'), muteInput: $('mute-input'), muted: $('muted'),
 };
 
@@ -515,7 +527,7 @@ const state = {
     deep: false,
     tooltips: true,
     muted: [],
-    filter: { text: '', regex: null, inside: false, cat: 'all', in: true, out: true },
+    filter: { text: '', regex: null, inside: false, player: 'all', cat: 'all', in: true, out: true },
     selected: null,
     sort: 'bottom',       // bottom | top (live, by time), name | common (re-sorted once a second)
     sorted: null,         // rows in name/common order: packet types, plus the packets of opened types
@@ -623,9 +635,12 @@ function addPacket(m) {
         data: m.data,
         cuts: Array.isArray(m.cuts) && m.cuts.length ? m.cuts : null,   // long text the mod shortened, see loadFullText
         count: 1,
+        me: m.me === true || m.direction !== 'IN',
+        players: Array.isArray(m.players) ? m.players.filter((n) => typeof n === 'string') : [],
         cat: categorize(m.name),
         hay: (m.name + ' ' + cls).toLowerCase(),
     };
+    for (const name of p.players) if (!knownPlayers.has(name)) { knownPlayers.add(name); playersChanged = true; }
     state.packets.push(p);
     if (matches(p)) {
         state.view.push(p);
@@ -635,7 +650,36 @@ function addPacket(m) {
     dirty = true;
 }
 
+// ---------------------------------------------------------------- players
+// Names come from the mod: it knows which player an entity id belongs to
+const knownPlayers = new Set();
+let playersChanged = false;
+function updatePlayerMenu() {
+    // Changing the options would close the menu while you are choosing; it catches up when you leave it
+    if (!playersChanged || document.activeElement === els.player) return;
+    playersChanged = false;
+    while (els.player.options.length > 2) els.player.remove(2);
+    for (const name of [...knownPlayers].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))) {
+        els.player.add(new Option(name, 'p:' + name));
+    }
+    els.player.value = state.filter.player;
+}
+els.player.addEventListener('change', () => {
+    state.filter.player = els.player.value;
+    els.player.blur();
+    rebuildView();
+    note(state.filter.player.startsWith('p:') ? `Showing what the server tells you about ${state.filter.player.slice(2)}. What they send never reaches your game` : '');
+});
+els.player.addEventListener('blur', updatePlayerMenu);
+
+/** Who the packet is about, shown on its row. Not on packets you send, those are all yours. */
+function aboutLabel(p) {
+    const names = p.dir === 'in' && p.me ? ['you', ...p.players] : p.players;
+    return names.slice(0, 2).join(', ') + (names.length > 2 ? ` +${names.length - 2}` : '');
+}
+
 function afterBatch() {
+    updatePlayerMenu();
     const extra = state.packets.length - MAX_PACKETS;
     let cut = 0;
     if (extra > 0) {
@@ -744,7 +788,7 @@ const unescapeJson = (text) => text.replace(/\\(["\\/])/g, '$1');
 function searchText(p) {
     if (!state.filter.inside) return p.hay;
     // Without JSON's escapes, so an item called Spy "Test" is found by typing just that (see applySearch)
-    return p.deepHay ??= (p.hay + '\n' + unescapeJson(JSON.stringify(p.data ?? null, null, 1))).toLowerCase();
+    return p.deepHay ??= (p.hay + '\n' + p.players.join(' ') + '\n' + unescapeJson(JSON.stringify(p.data ?? null, null, 1))).toLowerCase();
 }
 
 function matches(p) {
@@ -752,6 +796,7 @@ function matches(p) {
     if (p.dir === 'in' ? !f.in : !f.out) return false;
     if (f.cat !== 'all' && p.cat !== f.cat) return false;
     if (state.muted.includes(p.name)) return false;
+    if (f.player === 'me' ? !p.me : f.player !== 'all' && !p.players.includes(f.player.slice(2))) return false;
     if (f.regex) return f.regex.test(searchText(p));
     return !f.text || searchText(p).includes(f.text);
 }
@@ -789,6 +834,7 @@ function makeRow() {
         row.appendChild(span);
     }
     row.children[2].appendChild(document.createTextNode(''));
+    row.children[2].appendChild(document.createElement('b'));
     row.children[2].appendChild(document.createElement('i'));
     els.rows.appendChild(row);
     return row;
@@ -831,6 +877,7 @@ function render() {
             row.children[1].textContent = p.dir;
             const name = row.children[2];
             name.firstChild.nodeValue = p.name;
+            name.children[0].textContent = p.group ? '' : aboutLabel(p);
             name.lastChild.textContent = p.simple !== p.name ? p.simple : '';
         }
     }
@@ -890,7 +937,7 @@ function updateEmpty() {
         body = state.paused ? 'Press Resume to start capturing again.' : 'Join a world or a server and its traffic shows up here.';
     } else if (state.view.length === 0) {
         title = 'No packets match';
-        body = 'Change the search, direction or category to see more.';
+        body = 'Change the search, player, direction or category to see more.';
     }
     els.empty.hidden = !title;
     if (title) {
@@ -926,6 +973,10 @@ function select(p) {
     dir.className = p.dir;
     dir.textContent = p.dir === 'in' ? 'From the server' : 'Sent to the server';
     els.dMeta.append(dir, `, ${clock(p.time)}` + (p.count > 1 ? `, seen ${p.count.toLocaleString()} times in a row` : ''));
+    if (p.dir === 'in' && (p.me || p.players.length)) {
+        const names = p.me ? ['you', ...p.players] : p.players;
+        els.dMeta.append(`, about ${names.slice(0, 10).join(', ')}` + (names.length > 10 ? ` and ${names.length - 10} more` : ''));
+    }
     els.dClass.textContent = p.cls;
     renderDetailsBody(p);
     renderCutNote(p);
