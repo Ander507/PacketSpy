@@ -1,0 +1,99 @@
+import groovy.json.JsonSlurper
+
+buildscript {
+    repositories { mavenCentral() }
+    dependencies { classpath 'org.ow2.asm:asm-tree:9.9.1' }   // for ../gradle/JarCheck.groovy
+}
+
+plugins {
+    id 'java'
+    id 'net.neoforged.moddev'
+}
+
+// ---------------------------------------------------------------------------
+// The NeoForge jars. The code in ../src/client is shared with the Fabric build (../build.gradle).
+//   gradlew -p neoforge releaseJar -Ptarget=26.3               -> builds that jar into ../release
+//   gradlew -p neoforge verifyJar -Ptarget=... -Pmc=1.21.8     -> checks it against another version
+// Targets are "neoforge_targets" in ../versions.json.
+// ---------------------------------------------------------------------------
+def props = new Properties()
+file('../gradle.properties').withInputStream { props.load(it) }
+def versionTable = new JsonSlurper().parse(file('../versions.json'))
+def targetName = providers.gradleProperty('target').getOrElse(versionTable.neoforge_targets[-1].name)
+def target = versionTable.neoforge_targets.find { it.name == targetName }
+if (target == null) {
+    throw new GradleException("Unknown target '${targetName}'. Pick one of: ${versionTable.neoforge_targets*.name}")
+}
+def mcVersion = providers.gradleProperty('mc').getOrElse(target.versions[0])
+if (!target.versions.contains(mcVersion)) {
+    throw new GradleException("Minecraft ${mcVersion} is not part of target ${targetName}: ${target.versions}")
+}
+
+version = "${props.mod_version}+mc${target.name}-neoforge"
+group = props.maven_group
+base { archivesName = props.archives_base_name }
+
+neoForge {
+    version = versionTable.minecraft[mcVersion].neoforge
+}
+
+repositories { mavenCentral() }
+
+sourceSets.main {
+    java.srcDirs = ['../src/client/java', 'src/java', "src/compat/${target.compat}/java"]
+    resources.srcDirs = ['../src/client/resources', '../src/main/resources', 'src/resources']
+}
+
+dependencies {
+    // Not its dependencies: the only one is slf4j, which the game brings (in a fixed version)
+    implementation("org.java-websocket:Java-WebSocket:${props.java_websocket_version}") { transitive = false }
+    jarJar("org.java-websocket:Java-WebSocket:${props.java_websocket_version}") { transitive = false }
+}
+
+def modProps = [
+        version             : project.version,
+        minecraft_dependency: "[${target.versions.first()},${target.versions.last()}]",
+        // 26.x shows a warning screen at every start for the old name, 1.21.x only knows the old name
+        icon_key            : mcVersion.startsWith('1.') ? 'logoFile' : 'iconFile',
+        mixin_java_level    : "JAVA_${target.java}",
+]
+tasks.named('processResources') {
+    inputs.properties(modProps)
+    filesMatching(['META-INF/neoforge.mods.toml', '*.mixins.json']) { expand(modProps) }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = target.java as Integer
+}
+
+tasks.named('jar') {
+    from('../LICENSE.txt') { rename { "LICENSE_${props.archives_base_name}.txt" } }
+}
+
+tasks.register('releaseJar', Copy) {
+    group = 'build'
+    description = 'Builds the jar for the selected target and copies it into ../release/.'
+    from(tasks.named('jar'))
+    into('../release')
+}
+
+// Same check as the Fabric build's, and it also covers NeoForge's own classes, which change between versions too
+tasks.register('verifyJar') {
+    group = 'verification'
+    description = "Checks that the target's release jar only uses Minecraft and NeoForge code that exists in -Pmc."
+    def jarFile = file("../release/${props.archives_base_name}-${project.version}.jar")
+    def game = configurations.compileClasspath
+    inputs.files(game)
+    doLast {
+        if (!jarFile.exists()) {
+            throw new GradleException("${jarFile} not found, run releaseJar for this target first")
+        }
+        def check = new GroovyClassLoader(buildscript.classLoader).parseClass(file('../gradle/JarCheck.groovy'))
+        def problems = check.problems(jarFile, game.files.findAll { it.name.endsWith('.jar') } as List, ['net/minecraft/', 'com/mojang/', 'net/neoforged/'])
+        if (!problems.isEmpty()) {
+            throw new GradleException("${jarFile.name} will not work on Minecraft ${mcVersion}:\n  " + problems.join('\n  '))
+        }
+        logger.lifecycle("${jarFile.name} is compatible with Minecraft ${mcVersion}")
+    }
+}

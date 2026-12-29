@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.NetworkInterface;
+import java.net.UnknownHostException;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.Collections;
@@ -196,9 +197,21 @@ public class PacketspyClient {
         return settings;
     }
 
+    /**
+     * 127.0.0.1, the address the page is opened with. Not getLoopbackAddress(): that can be ::1, and is on
+     * NeoForge, which makes Java prefer IPv6.
+     */
+    static InetAddress thisPc() {
+        try {
+            return InetAddress.getByAddress("localhost", new byte[] {127, 0, 0, 1});
+        } catch (UnknownHostException e) {
+            throw new IllegalStateException(e);   // only for an address of the wrong length
+        }
+    }
+
     private static InetSocketAddress bindAddress(int port) {
         // Only this PC can connect unless LAN access is turned on in config/packetspy.json
-        return PacketSpyConfig.allowLanAccess ? new InetSocketAddress(port) : new InetSocketAddress(InetAddress.getLoopbackAddress(), port);
+        return PacketSpyConfig.allowLanAccess ? new InetSocketAddress(port) : new InetSocketAddress(thisPc(), port);
     }
 
     private static void logLanAddresses(int port) {

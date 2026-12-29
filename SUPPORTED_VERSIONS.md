@@ -11,7 +11,22 @@ PacketSpy is built as one jar per range of Minecraft versions. Pick the jar whos
 | `PacketSpy-2.5+mc26.3.jar` | 26.3 | 25+ |
 | `PacketSpy-<next>+mc26.4.jar` (from 2.6) | 26.4, 26.4.1 | 25+ |
 
-All jars need Fabric Loader and Fabric API. Each jar refuses to load on a version it was not built for, so the game tells you if you picked the wrong one.
+These jars need Fabric Loader and Fabric API.
+
+## NeoForge (from 2.6)
+
+| Jar | Minecraft versions | Java |
+|-----|--------------------|------|
+| `PacketSpy-<next>+mc1.21-1.21.8-neoforge.jar` | 1.21, 1.21.1, 1.21.3, 1.21.4, 1.21.5, 1.21.8 | 21+ |
+| `PacketSpy-<next>+mc1.21.10-neoforge.jar` | 1.21.10 | 21+ |
+| `PacketSpy-<next>+mc1.21.11-neoforge.jar` | 1.21.11 | 21+ |
+| `PacketSpy-<next>+mc26.1.2-26.2-neoforge.jar` | 26.1.2, 26.2 | 25+ |
+| `PacketSpy-<next>+mc26.3-neoforge.jar` | 26.3 | 25+ |
+| `PacketSpy-<next>+mc26.4-neoforge.jar` | 26.4, 26.4.1 (NeoForge is in beta there) | 25+ |
+
+These need only NeoForge. Left out because NeoForge only ever had beta versions for them: 1.21.2, 1.21.6, 1.21.7, 1.21.9, 26.1 and 26.1.1.
+
+Each jar refuses to load on a version it was not built for, so the game tells you if you picked the wrong one.
 
 ## Why several jars?
 
@@ -28,6 +43,8 @@ A new jar starts wherever the code had to change:
 Minecraft 1.21.x is obfuscated (`class_2828`, `field_12345`, `comp_1563`). Each 1.21.x jar contains a small table built from the Yarn mappings for every version it covers, so packets show up with readable class and field names, offline. From 26.1 on, Minecraft ships with real names.
 
 ## Adding a new Minecraft version
+
+For NeoForge: add its version as `neoforge` and use `neoforge_targets` and `neoforge/src/compat/` instead.
 
 1. Add the version (and its Fabric API version) to `versions.json`, under `minecraft` and in the newest target's `versions` list.
 2. Run `check_versions.bat`. If it compiles, run `build_release.bat`.

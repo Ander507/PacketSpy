@@ -11,7 +11,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -60,7 +59,7 @@ final class McpServer {
 
     /** token is read on every request, so a new token works at once. */
     static McpServer start(int port, McpTools tools, Supplier<String> token) throws IOException {
-        HttpServer http = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0);
+        HttpServer http = HttpServer.create(new InetSocketAddress(PacketspyClient.thisPc(), port), 0);
         ExecutorService executor = Executors.newFixedThreadPool(2, runnable -> {
             Thread thread = new Thread(runnable, "PacketSpy MCP");
             thread.setDaemon(true);

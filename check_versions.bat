@@ -26,6 +26,25 @@ for /f "usebackq tokens=1,2" %%A in (`powershell -NoProfile -Command "(Get-Conte
     )
 )
 
+rem The same for NeoForge (its own build, in neoforge\)
+for /f "usebackq delims=" %%T in (`powershell -NoProfile -Command "(Get-Content -Raw versions.json | ConvertFrom-Json).neoforge_targets | ForEach-Object { $_.name }"`) do (
+    echo === Building NeoForge target %%T ===
+    call "%~dp0gradlew.bat" -p neoforge releaseJar -Ptarget=%%T -q
+    if errorlevel 1 (
+        echo FAILED: NeoForge target %%T does not build
+        set FAILED=1
+    )
+)
+
+for /f "usebackq tokens=1,2" %%A in (`powershell -NoProfile -Command "(Get-Content -Raw versions.json | ConvertFrom-Json).neoforge_targets | ForEach-Object { $t = $_.name; $_.versions | ForEach-Object { $t + ' ' + $_ } }"`) do (
+    echo === NeoForge target %%A on Minecraft %%B ===
+    call "%~dp0gradlew.bat" -p neoforge compileJava verifyJar -Ptarget=%%A -Pmc=%%B -q
+    if errorlevel 1 (
+        echo FAILED: NeoForge target %%A does not work on Minecraft %%B
+        set FAILED=1
+    )
+)
+
 echo.
 if defined FAILED (
     echo Some versions failed, see above.

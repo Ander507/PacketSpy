@@ -4,6 +4,7 @@
 
 ### New
 *   **Minecraft 26.4 and 26.4.1**.
+*   **NeoForge**, with everything the Fabric version has: Minecraft 1.21, 1.21.1, 1.21.3, 1.21.4, 1.21.5, 1.21.8, 1.21.10, 1.21.11, 26.1.2, 26.2 and 26.3. Also 26.4 and 26.4.1, where NeoForge itself is still in beta. Download the jar with `neoforge` in its name.
 *   **Search inside packets**: turn on **Inside packets** next to the search box to find any item, player name, chat text or number in the packet data, not just packet names.
 *   **Filter by player**: the new **Player** menu shows only packets about you, or about one other player. Every packet also shows who it is about.
     *   What other players send goes to the server, never to your game. You see what the server tells you about them: moving, gear, effects, chat, joining and leaving. Players far away show very little.

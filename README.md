@@ -1,6 +1,6 @@
 # PacketSpy
 
-PacketSpy is a **client-side Fabric mod** for Minecraft that shows every network packet the game sends and receives, live, in a web page. It works in singleplayer and on multiplayer servers, for **Minecraft 1.21 – 1.21.11 and 26.1 – 26.3**.
+PacketSpy is a **client-side mod for Fabric and NeoForge** for Minecraft that shows every network packet the game sends and receives, live, in a web page. It works in singleplayer and on multiplayer servers, for **Minecraft 1.21 – 1.21.11 and 26.1 – 26.3**.
 
 In game, press **F12** (or open `http://127.0.0.1:8888`) to open the web UI. There you can search, filter by direction, category and player, sort by time or packet type, open a packet to see all its fields as JSON, mute noisy packets and save what you see as text or as a capture file you can open again. Press **F9** to mark a moment in the list. The **Items** tab follows items with a hidden ID, warns about possible duplicates and compares your items before and after a test.
 
@@ -15,7 +15,7 @@ This README is the main reference for the project, written so that a person or a
 | Mod id | `packetspy` (client only, `"environment": "client"`) |
 | Version | `2.5` (`mod_version` in `gradle.properties`) |
 | Minecraft | 1.21 – 1.21.11 and 26.1 – 26.4.1, one jar per version range |
-| Loader / API | Fabric Loader + Fabric API |
+| Loader / API | Fabric Loader + Fabric API, or NeoForge (from 2.6) |
 | Java | 21 for the 1.21.x jars, 25 for the 26.x jars |
 | Build | Gradle 9.9.4 wrapper, Fabric Loom 1.20.2, **must run on JDK 25** |
 | Bundled library | Java-WebSocket 1.6.0 (jar-in-jar) |
@@ -62,14 +62,16 @@ gradle.properties       Loom/loader versions, mod_version, default target for th
 build_release.bat       Builds every target into release/
 check_versions.bat      Builds every target, then compiles + binary-checks it against each of its versions
 
-src/main/resources/fabric.mod.json            Mod metadata; ${...} placeholders filled per target by build.gradle
+gradle/JarCheck.groovy  The check behind verifyJar, used by both builds
+
+src/fabric/resources/fabric.mod.json          Mod metadata; ${...} placeholders filled per target by build.gradle
 src/client/resources/packetspy.client.mixins.json
 src/client/resources/assets/packetspy/lang/en_us.json   Key binding names
 src/client/resources/web/index.html            The whole web UI (HTML + CSS + JS, no dependencies)
 
 src/client/java/org/ander507/packetspy/
   mixin/client/ConnectionMixin.java    Injects into Connection.channelActive, adds PacketSpyHandler
-  client/PacketspyClient.java          Entry point: loads config, starts both servers, F12 key, capture() filter
+  client/PacketspyClient.java          init(), called by both loaders: loads config, starts both servers, F12 key, capture() filter
   client/PacketSpyHandler.java         Netty ChannelDuplexHandler; hands packets to capture(), never throws
   client/PacketSpyServer.java          WebSocket server: queue, sender thread, JSON formatting, origin check, settings messages
   client/PacketSpyHttpServer.java      Serves /web/* from the jar; fills the WebSocket port into index.html
@@ -84,6 +86,15 @@ src/client/java/org/ander507/packetspy/
   client/McpTools.java                 The MCP tools: overview, search, get packet, problems, item UUIDs
   client/PacketHistory.java            The last 5,000 packets, kept for MCP while it is on
 
+src/fabric/java/.../client/PacketspyFabric.java   Where Fabric starts the mod
+src/fabric/java/.../client/Platform.java          Everything shared code needs from the loader; NeoForge has its own copy
+
+neoforge/                                     The NeoForge jars: a Gradle build of its own that also compiles src/client
+  src/java/.../client/PacketspyNeoForge.java      Where NeoForge starts the mod (client only)
+  src/java/.../client/Platform.java               Same methods as the Fabric one
+  src/compat/{mc1.21,mc1.21.10,mc1.21.11,mc26}/   Compat.java per API generation, same methods as the Fabric ones
+  src/resources/META-INF/neoforge.mods.toml       Mod metadata
+
 src/fabric/compat/<name>/java/org/ander507/packetspy/client/compat/Compat.java
   One small class per API generation, chosen by the target in versions.json:
   mc1.21    1.21 – 1.21.8    KeyMapping with a String category, KeyBindingHelper, displayClientMessage
@@ -97,6 +108,8 @@ src/fabric/compat/<name>/java/org/ander507/packetspy/client/compat/Compat.java
 ## Code conventions that matter
 
 * **All Java code uses Mojang's official names** (`Connection`, `Minecraft`, `KeyMapping`, `ServerboundMovePlayerPacket`), for every target. 1.21.x targets are compiled with `loom.officialMojangMappings()`; 26.x is unobfuscated and uses these names natively. Do **not** use Yarn names (`ClientConnection`, `MinecraftClient`, `KeyBinding`).
+* Code in `src/client` must not use anything from Fabric or NeoForge. Add a method to both `Platform` classes instead.
+* To listen on this PC only, use `PacketspyClient.thisPc()`, never `InetAddress.getLoopbackAddress()`: NeoForge makes Java prefer IPv6, so that is `::1` and the page at 127.0.0.1 would not load.
 * Code that differs between Minecraft versions goes in `Compat.java` (one copy per `src/fabric/compat/*` folder, all with the same method signatures). Shared code calls `Compat.registerKey(...)` and `Compat.showOverlayMessage(...)`.
 * `PacketSpyHandler` runs on Netty's network thread. Anything that throws there disconnects the player, and anything slow lags the game. Keep it to a quick check plus an enqueue.
 * Packets are turned into JSON generically by reflection (`PacketSerializer`), never with per-packet code, so Mojang changing a packet can't break the mod.
@@ -253,6 +266,20 @@ gradlew verifyJar -Ptarget=26.1-26.2 -Pmc=26.2   rem binary check of release\<ja
 | `PacketSpy-2.5+mc26.3.jar` | 26.3 | GLFW replaced by SDL: key codes changed (`InputConstants.KEY_F12` is 301 before, 69 in 26.3) |
 | `PacketSpy-<next>+mc26.4.jar` | 26.4 – 26.4.1 | No code change; built against 26.4's own Minecraft and Fabric API (first released with 2.6) |
 
+### NeoForge
+
+`neoforge/` uses ModDevGradle and is separate because Loom and ModDevGradle would fight over one project. It reads `mod_version` from `gradle.properties` and `neoforge_targets` from `versions.json` (the exact NeoForge version is `neoforge` under `minecraft`).
+
+```bat
+gradlew -p neoforge releaseJar -Ptarget=26.3
+gradlew -p neoforge verifyJar -Ptarget=1.21-1.21.8 -Pmc=1.21.5
+```
+
+The jars are in "Supported versions" (`SUPPORTED_VERSIONS.md`). Notes:
+* The game runs with Mojang's names on every version, also 1.21.x, so there is no name table.
+* 1.21.10 needs its own jar because the key events changed. 26.x wants `iconFile` in `neoforge.mods.toml` and shows a warning screen at every start for `logoFile`, which 1.21.x uses.
+* `verifyJar` also checks NeoForge's own classes.
+
 ### Readable names on 1.21.x (name table)
 
 1.21.x jars run against obfuscated ("intermediary") names, so a packet would show as `class_2828` with fields like `comp_1563`. The `generateNameTable` task downloads the Yarn mappings (CC0) for **every version in the target**, keeps only classes (`c`), fields (`f`) and record components (`r`), and writes `packetspy/names.tsv.gz` into the jar (about 400 KB). `NameTable` loads it on first use and rewrites names in class names, field names and `toString()` output. 26.x jars don't need it and don't include it.
@@ -274,9 +301,10 @@ Compile-time constants are a second trap. They are copied into the jar at build 
 
 ## Testing
 
-There are no unit tests. Testing means compile and binary checks (`check_versions.bat`) plus running the real game.
+Testing means unit tests for the item and player tracking (`gradlew test`), compile and binary checks (`check_versions.bat`) and running the real game.
 
 * **Dev environment:** `gradlew runClient` (Minecraft with readable Mojang names, so the name table isn't used).
+* **NeoForge:** put the jar in the `mods` folder of a NeoForge game. The game runs with the same names in development and for players.
 * **Real game (production names):** Loom's production run tasks, in two terminals:
   ```bat
   gradlew prodServer -Ptarget=1.21-1.21.8 -Pmc=1.21.8
@@ -315,8 +343,8 @@ One self-contained file: no frameworks, no web fonts, no network requests beside
 
 ## Installing (players)
 
-1. Install Fabric Loader and Fabric API for your Minecraft version.
-2. Put the matching jar from `release\` into `.minecraft/mods` (see `SUPPORTED_VERSIONS.md`; a wrong jar is refused with a clear message).
+1. Install Fabric Loader and Fabric API, or NeoForge, for your Minecraft version.
+2. Put the matching jar (NeoForge jars have `neoforge` in the name) from `release\` into `.minecraft/mods` (see `SUPPORTED_VERSIONS.md`; a wrong jar is refused with a clear message).
 3. Start the game and press **F12**.
 
 To view from a phone on the same network, set `"allowLanAccess": true` in `config/packetspy.json`, restart, and open the address printed in the game log (`>> Mobile : http://192.168.x.x:8888`).

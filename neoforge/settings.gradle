@@ -1,0 +1,12 @@
+// A build of its own (run with ..\gradlew -p neoforge): Loom and ModDevGradle would fight over one project.
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+        maven { url = 'https://maven.neoforged.net/releases' }
+    }
+    plugins {
+        id 'net.neoforged.moddev' version '2.0.152'
+    }
+}
+
+rootProject.name = 'PacketSpy-NeoForge'
