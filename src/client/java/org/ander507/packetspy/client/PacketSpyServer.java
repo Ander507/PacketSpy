@@ -21,6 +21,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
+import net.minecraft.client.Minecraft;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketType;
 import org.java_websocket.WebSocket;
@@ -53,6 +54,15 @@ public class PacketSpyServer extends WebSocketServer {
     private final FullTextStore fullBytes = new FullTextStore(FullTextStore.DEFAULT_MAX_BYTES);
     /** Which players a packet is about, for the page's player filter. */
     private final PlayerNames playerNames = new PlayerNames();
+    /** Where items with a hidden ID are, for the Items tab and the AI tools. */
+    private final ItemTracker items = new ItemTracker(fullTexts::get, PacketSpyConfig.ignoredItemKeys::contains,
+            playerNames::isPlayer, PacketspyClient::showItemWarning);
+    /** Shortest time between two updates of the Items tab. */
+    private static final long ITEMS_PUSH_MS = 500;
+    private long itemsPushed;
+    private long itemsPushedVersion = -1;
+    /** Your items when the test recording started; only used on the client thread. */
+    private InventorySnapshot testStart;
     /** Most names listed on one packet (joining a big server sends everyone at once). */
     private static final int MAX_PLAYERS = 200;
     /** Most ids one getFullText request may ask for (an export of many packets asks for all of theirs). */
@@ -91,6 +101,10 @@ public class PacketSpyServer extends WebSocketServer {
         return history;
     }
 
+    ItemTracker items() {
+        return items;
+    }
+
     PlayerNames playerNames() {
         return playerNames;
     }
@@ -105,6 +119,7 @@ public class PacketSpyServer extends WebSocketServer {
 
     /** Turns keeping packets for MCP on (a new, empty history) or off (null). */
     void setHistory(PacketHistory newHistory) {
+        if (newHistory != null && !isCapturing()) items.reset();
         history = newHistory;
         if (newHistory == null && !hasClients()) {
             queue.clear();
@@ -131,18 +146,21 @@ public class PacketSpyServer extends WebSocketServer {
                     queue.drainTo(batch, BATCH_SIZE - 1);
                 }
                 long lost = dropped.getAndSet(0);
+                if (first == null) items.settle(System.currentTimeMillis());
+                if (lost > 0) items.reset();   // packets were missed: what is in the slots is a guess
                 if (batch.isEmpty() && lost == 0) {
+                    pushItems();
                     continue;
                 }
 
                 JsonArray messages = new JsonArray();
                 for (CapturedPacket packet : batch) {
                     JsonObject json = format(packet);
-                    if (json != null) {
-                        messages.add(json);
-                        PacketHistory kept = history;
-                        if (kept != null) kept.add(json);
-                    }
+                    if (json == null) continue;
+                    boolean muted = json.remove("muted") != null;
+                    PacketHistory kept = history;
+                    items.record(kept != null && !muted ? kept.add(json) : PacketHistory.entry(json));
+                    if (!muted) messages.add(json);
                 }
                 batch.clear();
                 if (lost > 0) {
@@ -157,6 +175,7 @@ public class PacketSpyServer extends WebSocketServer {
                 if (!messages.isEmpty() && hasClients()) {
                     broadcast(GSON.toJson(messages));
                 }
+                pushItems();
                 // Let the next batch build up instead of sending thousands of tiny messages
                 Thread.sleep(25);
             } catch (InterruptedException e) {
@@ -168,6 +187,16 @@ public class PacketSpyServer extends WebSocketServer {
         }
     }
 
+    private void pushItems() {
+        long now = System.currentTimeMillis();
+        long version = items.version();
+        if (version == itemsPushedVersion || now - itemsPushed < ITEMS_PUSH_MS || !hasClients()) return;
+        itemsPushed = now;
+        itemsPushedVersion = version;
+        broadcast(GSON.toJson(items.state()));
+    }
+
+    /** The message for the page, or null to skip the packet. "muted" marks one that is only for the item tracker. */
     private JsonObject format(CapturedPacket captured) {
         Packet<?> packet = captured.packet();
         Class<?> type = packet.getClass();
@@ -177,12 +206,12 @@ public class PacketSpyServer extends WebSocketServer {
         PlayerNames.Match match = playersIn(captured.direction(), name, packet);
 
         List<String> silenced = PacketSpyConfig.silencedPackets;
-        if (silenced.contains(name) || silenced.contains(className) || silenced.contains(NameTable.simpleClassName(type))
-                || silenced.contains(type.getName()) || silenced.contains(type.getSimpleName())) {
-            return null;
-        }
+        boolean muted = silenced.contains(name) || silenced.contains(className) || silenced.contains(NameTable.simpleClassName(type))
+                || silenced.contains(type.getName()) || silenced.contains(type.getSimpleName());
+        if (muted && !ItemTracker.needs(name)) return null;
 
         JsonObject json = new JsonObject();
+        if (muted) json.addProperty("muted", true);
         json.addProperty("type", "packet");
         json.addProperty("direction", captured.direction());
         json.addProperty("name", name);
@@ -285,12 +314,15 @@ public class PacketSpyServer extends WebSocketServer {
 
     @Override
     public void onOpen(WebSocket conn, ClientHandshake handshake) {
+        // Nobody was watching until now, so packets were missed
+        if (!isCapturing()) items.reset();
         clients.incrementAndGet();
         PacketspyClient.LOGGER.info("Web UI connected: {}", conn.getRemoteSocketAddress());
         // Only a page on this PC may see or change the MCP settings (the token gives access to packets)
         InetSocketAddress remote = conn.getRemoteSocketAddress();
         conn.setAttachment(remote != null && remote.getAddress() != null && remote.getAddress().isLoopbackAddress());
         conn.send(configMessage(conn));
+        conn.send(GSON.toJson(items.state()));
     }
 
     @Override
@@ -331,6 +363,31 @@ public class PacketSpyServer extends WebSocketServer {
                         changed = true;
                     }
                 }
+                case "setDupeMessages" -> {
+                    if (json.has("value")) {
+                        PacketSpyConfig.dupeMessages = json.get("value").getAsBoolean();
+                        changed = true;
+                    }
+                }
+                case "ignoreItemKey" -> {
+                    String key = json.has("key") ? json.get("key").getAsString() : "";
+                    if (!key.isEmpty() && !PacketSpyConfig.ignoredItemKeys.contains(key)) {
+                        PacketSpyConfig.ignoredItemKeys.add(key);
+                        items.touch();
+                        changed = true;
+                    }
+                }
+                case "unignoreItemKey" -> {
+                    if (json.has("key")) {
+                        changed = PacketSpyConfig.ignoredItemKeys.remove(json.get("key").getAsString());
+                        items.touch();
+                    }
+                }
+                case "getItemHistory" -> {
+                    if (json.has("id")) conn.send(GSON.toJson(items.history(json.get("id").getAsString())));
+                }
+                case "startTest" -> Minecraft.getInstance().execute(this::startTest);
+                case "stopTest" -> Minecraft.getInstance().execute(this::stopTest);
                 case "silencePacket" -> {
                     if (json.has("packetName")) {
                         String packetName = json.get("packetName").getAsString().trim();
@@ -399,6 +456,34 @@ public class PacketSpyServer extends WebSocketServer {
         if (conn.isOpen()) conn.send(GSON.toJson(reply));
     }
 
+    /** On the client thread: remember which items you have now. */
+    private void startTest() {
+        testStart = InventorySnapshot.take(Minecraft.getInstance());
+        if (testStart == null) testError("Join a world or a server first");
+        else items.startTest(System.currentTimeMillis());
+    }
+
+    /** On the client thread: tell the pages what changed since startTest. */
+    private void stopTest() {
+        InventorySnapshot before = testStart, after = InventorySnapshot.take(Minecraft.getInstance());
+        testStart = null;
+        JsonObject result = items.stopTest(System.currentTimeMillis());
+        if (before == null) return;
+        if (after == null) {
+            testError("You left the world, so there is nothing to compare");
+            return;
+        }
+        before.compare(after, result);
+        result.addProperty("type", "testResult");
+        if (hasClients()) broadcast(GSON.toJson(result));
+    }
+
+    private void testError(String text) {
+        JsonObject message = new JsonObject();
+        message.addProperty("error", text);
+        if (hasClients()) broadcast(GSON.toJson(message));
+    }
+
     private static boolean isLocal(WebSocket conn) {
         return Boolean.TRUE.equals(conn.getAttachment());
     }
@@ -416,6 +501,8 @@ public class PacketSpyServer extends WebSocketServer {
         state.addProperty("logPlayerMovementPackets", PacketSpyConfig.logPlayerMovementPackets);
         state.addProperty("deepInspection", PacketSpyConfig.deepInspection);
         state.addProperty("itemTooltips", PacketSpyConfig.itemTooltips);
+        state.addProperty("dupeMessages", PacketSpyConfig.dupeMessages);
+        state.add("ignoredItemKeys", GSON.toJsonTree(PacketSpyConfig.ignoredItemKeys));
         state.add("silencedPackets", GSON.toJsonTree(PacketSpyConfig.silencedPackets));
         JsonObject mcp = new JsonObject();
         boolean local = isLocal(conn);

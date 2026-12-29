@@ -2,7 +2,7 @@
 
 PacketSpy is a **client-side Fabric mod** for Minecraft that shows every network packet the game sends and receives, live, in a web page. It works in singleplayer and on multiplayer servers, for **Minecraft 1.21 – 1.21.11 and 26.1 – 26.3**.
 
-In game, press **F12** (or open `http://127.0.0.1:8888`) to open the web UI. There you can search, filter by direction, category and player, sort by time or packet type, open a packet to see all its fields as JSON, mute noisy packets and export what you see.
+In game, press **F12** (or open `http://127.0.0.1:8888`) to open the web UI. There you can search, filter by direction, category and player, sort by time or packet type, open a packet to see all its fields as JSON, mute noisy packets and export what you see. The **Items** tab follows items with a hidden ID, warns about possible duplicates and compares your items before and after a test.
 
 This README is the main reference for the project, written so that a person or an AI assistant can understand and change the code without reading all of it first. `SUMMARY.md` and `mod_summary.md` are older store-page texts and are out of date.
 
@@ -74,6 +74,8 @@ src/client/java/org/ander507/packetspy/
   client/PacketSpyServer.java          WebSocket server: queue, sender thread, JSON formatting, origin check, settings messages
   client/PacketSpyHttpServer.java      Serves /web/* from the jar; fills the WebSocket port into index.html
   client/PacketSerializer.java         Reflection: any object → JSON (fields, records, lists, maps), with size limits
+  client/ItemTracker.java              Follows items by their hidden IDs: where they are, history, possible duplicates
+  client/InventorySnapshot.java        The items you have at one moment, for test recordings
   client/PlayerNames.java              Which players a packet is about, for the player filter
   client/NameTable.java                Turns obfuscated names (class_1234, field_5678, comp_9012) into readable ones
   client/PacketSpyConfig.java          Reads/writes config/packetspy.json
@@ -133,11 +135,28 @@ Packets arrive in batches (a JSON array):
 
 `data` limits (in `PacketSerializer`): nesting depth 3, 32 items per list/map, strings cut at 2,000 characters, 2,000 values per packet. `byte[]` shows as `"byte[1234]"`, lambdas as `"<lambda>"`, and the int `-999` as `"-999 (Outside Inventory)"`.
 
+`items` (when a page connects, then at most twice a second and only after a change), `itemHistory` and `testResult`:
+
+```json
+{ "type": "items", "since": 1798553510721, "total": 1, "testFrom": 1798553510900, "items": [
+    { "id": "0000000b-...", "key": "antidupe:id", "name": "Diamond Sword", "here": true, "where": "hotbar 6 (slot 41)",
+      "lastSeen": 1798553511708, "dupe": { "time": 1798553511708, "where": "...", "now": true } } ] }
+{ "type": "itemHistory", "id": "0000000b-...", "events": [{ "time": 1798553511708, "direction": "in", "text": "now in ..." }] }
+{ "type": "testResult", "from": 0, "to": 0, "gained": [{ "name": "Stick", "count": 3 }], "lost": [], "changed": [],
+  "corrected": [{ "time": 0, "where": "inventory slot 21" }], "onlyInventory": true }
+```
+
 ### Browser → mod
 ```json
 { "action": "toggleMovement", "value": false }
 { "action": "silencePacket", "packetName": "keep_alive" }
 { "action": "unsilencePacket", "packetName": "keep_alive" }
+{ "action": "getItemHistory", "id": "0000000b-..." }     // answered with itemHistory, to this page only
+{ "action": "ignoreItemKey", "key": "antidupe:id" }     // never warn about IDs stored under this key
+{ "action": "unignoreItemKey", "key": "antidupe:id" }
+{ "action": "setDupeMessages", "value": true }          // possible duplicates in game too
+{ "action": "startTest" }                               // remember which items you have
+{ "action": "stopTest" }                                // answered with testResult
 { "action": "setMcp", "value": true }                   // only from a page on this PC
 { "action": "newMcpToken" }                             // only from a page on this PC
 ```
@@ -170,6 +189,8 @@ claude mcp add --transport http --scope user packetspy http://127.0.0.1:8889/mcp
 |---|---|---|
 | `silencedPackets` | `[]` | Muted packet names |
 | `logPlayerMovementPackets` | `true` | Capture `ServerboundMovePlayerPacket` |
+| `ignoredItemKeys` | `[]` | Kinds of item ID that never count as a duplicate |
+| `dupeMessages` | `false` | Show possible duplicates in game too |
 | `httpServerPort` | `8888` | Port of the web page |
 | `webSocketPort` | `8887` | Port of the packet stream (filled into the page automatically) |
 | `allowLanAccess` | `false` | `false`: only this PC can connect. `true`: listen on all interfaces so a phone on the same network can open the page |
@@ -276,6 +297,7 @@ One self-contained file: no frameworks, no web fonts, no network requests beside
 * **Categories** come from regex rules on the packet id (`CATEGORY_RULES`, first match wins): Player, Entities, World, Inventory, Chat, Connection, Other.
 * **Waveform.** 120 buckets of 500 ms on a canvas: incoming drawn up, outgoing drawn down, square-root scale. It keeps showing traffic while the list is paused.
 * **Search** looks at names and class names, or with **Inside packets** also at the packet data (`searchText`, made on first use and kept on the packet). JSON escapes are removed from both sides, so typed text and text copied from the details panel both match. Text the mod shortened is only searched up to the cut until it is loaded; the status line says so.
+* **Items tab** (`#items`). `ItemTracker` does the work, the page only shows it. The server sends nothing back after a click it agrees with, so the tracker follows your clicks and drops as well; without that every moved item would look like a duplicate. It compares slots of one container only (an open chest shows your inventory a second time), waits 500 ms when the two slots came in separate packets (the server fills the new slot before it empties the old one), and allows for split stacks. When it cannot tell where an item went, it says so and never warns. Muted inventory packets still reach it. `src/test/resources/items-*.jsonl` are recordings of a real game used by the tests.
 * **Player filter** (`#player`). The mod decides who a packet is about (`PlayerNames`) and sends `me` and `players` with it; the page only filters on them. Entity ids come from the game once a second and from the packets themselves. Only the packets listed in `ENTITY_FIELDS` are looked at, with the field names of both Yarn and Mojang, so an unrelated `id` is never mistaken for a player. A `login` packet or a new connection clears everything, because ids start over. `system_chat` counts when it contains a known player's name as a whole word. Limits: the "joined the game" line of a player is not matched, because it arrives before the server says who they are; many packets (blocks, sounds) don't say who caused them. Unit tests: `gradlew test`.
 * **Details panel.** Builds highlighted JSON from text nodes, with Copy JSON (falls back to `execCommand` on non-secure LAN pages) and Mute.
 * **Saved in `localStorage`:** `packetspy.theme`, `packetspy.stack`, `packetspy.cat`, `packetspy.sort`, `packetspy.inside`.

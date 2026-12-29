@@ -7,6 +7,13 @@
 *   **Search inside packets**: turn on **Inside packets** next to the search box to find any item, player name, chat text or number in the packet data, not just packet names.
 *   **Filter by player**: the new **Player** menu shows only packets about you, or about one other player. Every packet also shows who it is about.
     *   What other players send goes to the server, never to your game. You see what the server tells you about them: moving, gear, effects, chat, joining and leaving. Players far away show very little.
+*   **Items tab**: item tracking and duplicate detection for items with a hidden ID (many server plugins add one). It shows where each item is, where it has been, and when the server put a slot back after your click.
+    *   **Possible duplicate** warnings when two slots hold the same ID. Moving items, splitting stacks and opening chests do not set it off. If a plugin puts one ID on many items, choose **Ignore this kind of ID**. Switch on Settings > Duplicate warnings in game to see them while you play.
+    *   **Test recording**: press Start test, move your items, press Stop test. You see what you gained and lost, which slots the server corrected, and can show only the packets from that time. This works for every item, with or without an ID.
+    *   Tracking starts when you open the page (or have the AI tools on) and only knows what the server has sent since then.
+
+### Changed
+*   The `item_uuids` AI tool uses the same tracking: it no longer reports items you moved yourself, and only reads IDs from an item's custom data (so the player on a head is not an item ID).
 
 ## Version 2.5 - Full Data and AI Tools
 

@@ -4,7 +4,6 @@ import com.google.gson.JsonObject;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Consumer;
 
 /**
  * The most recent captured packets, kept in the mod while the MCP server is on, so an AI tool can read
@@ -22,10 +21,15 @@ final class PacketHistory {
     private final ArrayDeque<Entry> entries = new ArrayDeque<>();
     private long nextSeq = 1;
     private long dropped;
-    private volatile Consumer<Entry> listener;
 
     PacketHistory(int maxPackets) {
         this.maxPackets = maxPackets;
+    }
+
+    /** An entry for a packet that is not kept (seq 0). */
+    static Entry entry(JsonObject packet) {
+        return new Entry(0, packet.get("time").getAsLong(), packet.get("direction").getAsString(),
+                packet.get("name").getAsString(), packet.get("class").getAsString(), packet);
     }
 
     /** packet is the message sent to the page: type, direction, name, class, time, data and maybe cuts. */
@@ -39,14 +43,7 @@ final class PacketHistory {
                 entries.removeFirst();
             }
         }
-        Consumer<Entry> notify = listener;
-        if (notify != null) notify.accept(entry);
         return entry;
-    }
-
-    /** Told about every packet as it is added (outside the lock). */
-    void setListener(Consumer<Entry> listener) {
-        this.listener = listener;
     }
 
     /** Packets PacketSpy could not keep up with (counted, not stored). */

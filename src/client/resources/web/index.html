@@ -18,6 +18,7 @@
     --out: #f2683f;
     --sel: rgba(52, 213, 226, 0.13);
     --focus: #34d5e2;
+    --warn: #d9a43a;
 
     --sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
     --mono: "Cascadia Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -34,6 +35,7 @@
     --out: #c4441b;
     --sel: rgba(8, 128, 140, 0.11);
     --focus: #08808c;
+    --warn: #8a5a00;
 }
 @media (prefers-color-scheme: light) {
     :root[data-theme="system"] {
@@ -47,6 +49,7 @@
         --out: #c4441b;
         --sel: rgba(8, 128, 140, 0.11);
         --focus: #08808c;
+        --warn: #8a5a00;
     }
 }
 @media (max-width: 760px) {
@@ -266,6 +269,52 @@ button, input { font: inherit; color: inherit; }
 .json { color: var(--dim); }
 .json.hex { white-space: pre; word-break: normal; color: var(--ink); }
 
+/* ---- Tabs and the Items tab. Amber means "look at this", like the paused state ---- */
+.tabs { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; flex: none; }
+.tabs button { height: 30px; padding: 0 12px; background: none; border: 0; color: var(--dim); cursor: pointer; }
+.tabs button + button { border-left: 1px solid var(--line); }
+.tabs button[aria-selected="true"] { background: var(--raise); color: var(--ink); }
+.tabs button:focus-visible { outline-offset: -2px; }
+.tabs b { margin-left: 6px; color: var(--warn); }
+body[data-tab="items"] :is(.search, .dirs, .pulse, .filters, #main, #pause, #clear, #export, #count) { display: none; }
+body[data-tab="items"] .actions { margin-left: auto; }
+.items { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.items-bar { display: flex; align-items: center; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
+.items-bar p { margin: 0; flex: 1; color: var(--dim); font-size: 13px; }
+.warns:not(:empty), .result { padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.warns { max-height: 40vh; overflow-y: auto; flex: none; }
+.warn { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 4px 0; }
+.warn span { flex: 1 1 260px; }
+.warn strong { color: var(--warn); }
+.warns p, .result p { margin: 4px 0 0; color: var(--dim); font-size: 13px; }
+.result { max-height: 45vh; overflow-y: auto; flex: none; }
+.result h3 { margin: 0; font-size: 14px; }
+.result dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 16px; margin: 8px 0; }
+.result dt { color: var(--dim); }
+.result dd { margin: 0; overflow-wrap: anywhere; }
+.result .group { margin-top: 8px; }
+.items-main { flex: 1; min-height: 0; display: flex; }
+.items-list { flex: 1; min-width: 0; overflow: auto; position: relative; }
+.item-row {
+    display: grid; grid-template-columns: minmax(110px, 1fr) 76px minmax(140px, 2fr) 76px;
+    align-items: center; gap: 16px;
+    width: 100%; min-height: 32px; padding: 4px 16px;
+    background: none; border: 0; text-align: left; cursor: pointer;
+}
+.item-row.head { cursor: default; color: var(--dim); font-size: 13px; position: sticky; top: 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+button.item-row:hover { background: var(--raise); }
+button.item-row[aria-pressed="true"] { background: var(--sel); }
+.item-row:focus-visible { outline-offset: -2px; }
+.item-row span { overflow: hidden; text-overflow: ellipsis; }
+.item-row .id, .item-row .seen { font: 13px var(--mono); color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.item-row .where.was { color: var(--dim); }
+.item-row em { display: block; font-style: normal; font-size: 12px; color: var(--warn); }
+.events { flex: 1; margin: 0; padding: 10px 16px; overflow: auto; list-style: none; }
+.events li { display: grid; grid-template-columns: 12ch 3ch minmax(0, 1fr); gap: 10px; padding: 3px 0; }
+.events .t { font: 12.5px/1.6 var(--mono); color: var(--dim); }
+.events .in { color: var(--in); }
+.events .out { color: var(--out); }
+
 /* ---- Footer ---- */
 .foot {
     display: flex; justify-content: space-between; gap: 16px;
@@ -327,9 +376,9 @@ button, input { font: inherit; color: inherit; }
     .actions { margin-left: auto; gap: 4px; }
     .actions .btn { padding: 0 9px; }
     .actions .icon { padding: 0; }
-    /* second row: search + direction */
-    .search { order: 3; flex: 1 1 200px; max-width: none; margin-left: 0; }
-    .dirs { order: 4; }
+    /* second row: tabs + direction, third row: search */
+    .search { order: 4; flex: 1 1 100%; max-width: none; margin-left: 0; }
+    .dirs { order: 3; }
     .search input, .search .toggle, .dirs .toggle { height: 36px; }
     .search .wide { display: none; }
     .pulse { height: 44px; }
@@ -351,6 +400,14 @@ button, input { font: inherit; color: inherit; }
         box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.35);
     }
     .settings { left: 12px; right: 12px; width: auto; }
+    .tabs { order: 2; margin-right: auto; }
+    .tabs button { height: 34px; }
+    .bar .word { font-size: 14px; }
+    .items-bar { padding: 8px 12px; }
+    .item-row { grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding: 6px 12px; min-height: 44px; }
+    .item-row .id { display: none; }
+    .item-row .where { grid-row: 2; grid-column: 1 / -1; font-size: 13px; }
+    .item-row.head { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
     .details, .settings { animation: rise 140ms ease-out; }
@@ -364,6 +421,10 @@ button, input { font: inherit; color: inherit; }
         <span class="dot" id="dot"></span>
         <span class="word">PacketSpy</span>
         <span class="status" id="status">Connecting…</span>
+    </div>
+    <div class="tabs" role="tablist" aria-label="View">
+        <button id="tab-packets" role="tab" aria-selected="true" aria-controls="main">Packets</button>
+        <button id="tab-items" role="tab" aria-selected="false" aria-controls="items">Items<b id="tab-warns" hidden></b></button>
     </div>
     <div class="search">
         <input id="q" type="search" placeholder="Search name or class" title="Shortcut: /" aria-label="Search packets by name or class" autocomplete="off" spellcheck="false">
@@ -394,6 +455,7 @@ button, input { font: inherit; color: inherit; }
 
 <div class="filters">
     <nav class="cats" id="cats" aria-label="Category"></nav>
+    <button id="time-filter" class="btn" hidden title="Show packets from any time again"></button>
     <label class="sort" title="Packets about one player. Packets other players send go to the server, never to your game, so you only see what the server tells you about them.">
         <span>Player</span>
         <select id="player" aria-label="Show packets about a player">
@@ -412,7 +474,37 @@ button, input { font: inherit; color: inherit; }
     </label>
 </div>
 
-<main class="main">
+<section id="items" class="items" role="tabpanel" aria-labelledby="tab-items" hidden>
+    <div class="items-bar">
+        <p id="items-info"></p>
+        <button class="btn" id="test-btn" title="Compares the items you have at the start and at the end">Start test</button>
+    </div>
+    <div class="warns" id="warns" role="status"></div>
+    <div class="result" id="result" hidden></div>
+    <div class="items-main">
+        <div class="items-list" id="items-list">
+            <div class="item-row head" id="items-head"><span>Item</span><span>ID</span><span>Where now</span><span>Last seen</span></div>
+            <div id="item-rows"></div>
+            <div class="empty" id="items-empty"></div>
+        </div>
+        <aside class="details" id="item-history" hidden aria-label="Item history">
+            <header>
+                <h2 id="h-name"></h2>
+                <p class="cls" id="h-id"></p>
+                <div class="tools">
+                    <button class="btn" id="h-copy">Copy ID</button>
+                    <button class="btn" id="h-find">Find packets</button>
+                    <button class="btn icon" id="h-close" title="Close" aria-label="Close history">
+                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+                    </button>
+                </div>
+            </header>
+            <ol class="events" id="events"></ol>
+        </aside>
+    </div>
+</section>
+
+<main class="main" id="main">
     <div class="list-wrap">
         <div id="list" class="list" tabindex="0" aria-label="Packets, use arrow keys to move">
             <div id="spacer"></div>
@@ -460,6 +552,10 @@ button, input { font: inherit; color: inherit; }
         <input type="checkbox" id="s-tooltips" checked>
     </label>
     <label class="switch">
+        <span>Duplicate warnings in game<small>Show a short message above your hotbar when two slots hold the same hidden item ID. At most once a minute per item</small></span>
+        <input type="checkbox" id="s-dupes">
+    </label>
+    <label class="switch">
         <span>Group repeats<small>Merge identical packets in a row into one line</small></span>
         <input type="checkbox" id="s-stack" checked>
     </label>
@@ -481,6 +577,10 @@ button, input { font: inherit; color: inherit; }
         <button class="btn" type="submit">Mute</button>
     </form>
     <ul class="muted" id="muted"></ul>
+    <div id="ignored-box" hidden>
+        <h3>Item IDs that never count as duplicates</h3>
+        <ul class="muted" id="ignored"></ul>
+    </div>
 </div>
 
 <script>
@@ -512,7 +612,11 @@ const els = {
     dCopy: $('d-copy'), dMute: $('d-mute'), dClose: $('d-close'),
     dCut: $('d-cut'), dCutText: $('d-cut-text'), dFull: $('d-full'),
     dBytes: $('d-bytes'), dBytesText: $('d-bytes-text'), dLoadBytes: $('d-load-bytes'), dHex: $('d-hex'),
-    count: $('count'), note: $('note'), searchAll: $('search-all'), player: $('player'),
+    count: $('count'), note: $('note'), searchAll: $('search-all'), player: $('player'), timeFilter: $('time-filter'),
+    tabPackets: $('tab-packets'), tabItems: $('tab-items'), tabWarns: $('tab-warns'), items: $('items'), itemsInfo: $('items-info'),
+    testBtn: $('test-btn'), warns: $('warns'), result: $('result'), itemRows: $('item-rows'), itemsEmpty: $('items-empty'), itemsHead: $('items-head'),
+    history: $('item-history'), hName: $('h-name'), hId: $('h-id'), hCopy: $('h-copy'), hFind: $('h-find'), hClose: $('h-close'), events: $('events'),
+    sDupes: $('s-dupes'), ignoredBox: $('ignored-box'), ignored: $('ignored'),
     sMove: $('s-move'), sDeep: $('s-deep'), sTooltips: $('s-tooltips'), sMcp: $('s-mcp'), mcp: $('mcp'), sStack: $('s-stack'), sTheme: $('s-theme'), muteForm: $('mute-form'), muteInput: $('mute-input'), muted: $('muted'),
 };
 
@@ -527,7 +631,7 @@ const state = {
     deep: false,
     tooltips: true,
     muted: [],
-    filter: { text: '', regex: null, inside: false, player: 'all', cat: 'all', in: true, out: true },
+    filter: { text: '', regex: null, inside: false, player: 'all', time: null, cat: 'all', in: true, out: true },
     selected: null,
     sort: 'bottom',       // bottom | top (live, by time), name | common (re-sorted once a second)
     sorted: null,         // rows in name/common order: packet types, plus the packets of opened types
@@ -584,6 +688,9 @@ function handle(m) {
         els.sTooltips.checked = state.tooltips;
         state.muted = Array.isArray(m.silencedPackets) ? m.silencedPackets : [];
         state.mcp = m.mcp || null;
+        state.dupeMessages = !!m.dupeMessages;
+        els.sDupes.checked = state.dupeMessages;
+        renderIgnored(Array.isArray(m.ignoredItemKeys) ? m.ignoredItemKeys : []);
         renderMcp();
         els.sMove.checked = state.movement;
         renderMuted();
@@ -591,6 +698,14 @@ function handle(m) {
     } else if (m.type === 'fullText') {
         const done = fullTextWaiting.get(m.req);
         if (done) done(m);
+    } else if (m.type === 'items') {
+        items.data = m;
+        renderItems();
+    } else if (m.type === 'itemHistory') {
+        if (m.id === items.selected) renderEvents(m.events);
+    } else if (m.type === 'testResult') {
+        items.result = m;
+        renderResult();
     } else if (m.type === 'dropped') {
         note(`Skipped ${m.count.toLocaleString()} packets that arrived faster than PacketSpy could send them`);
     } else if (m.type === 'packet') {
@@ -796,6 +911,7 @@ function matches(p) {
     if (p.dir === 'in' ? !f.in : !f.out) return false;
     if (f.cat !== 'all' && p.cat !== f.cat) return false;
     if (state.muted.includes(p.name)) return false;
+    if (f.time && (p.time < f.time[0] || p.time > f.time[1])) return false;
     if (f.player === 'me' ? !p.me : f.player !== 'all' && !p.players.includes(f.player.slice(2))) return false;
     if (f.regex) return f.regex.test(searchText(p));
     return !f.text || searchText(p).includes(f.text);
@@ -937,7 +1053,7 @@ function updateEmpty() {
         body = state.paused ? 'Press Resume to start capturing again.' : 'Join a world or a server and its traffic shows up here.';
     } else if (state.view.length === 0) {
         title = 'No packets match';
-        body = 'Change the search, player, direction or category to see more.';
+        body = 'Change the search, player, direction, category or time to see more.';
     }
     els.empty.hidden = !title;
     if (title) {
@@ -1352,6 +1468,7 @@ function updateStatus() {
     els.dot.className = 'dot ' + (!state.connected ? 'down' : state.paused ? 'paused' : 'live');
     els.status.textContent = !state.connected ? 'Reconnecting…' : state.paused ? 'Paused' : 'Live';
     schedule();
+    renderItems();
 }
 
 let noteTimer = 0;
@@ -1380,6 +1497,9 @@ els.sDeep.addEventListener('change', () => {
 });
 els.sTooltips.addEventListener('change', () => {
     if (!send({ action: 'toggleItemTooltips', value: els.sTooltips.checked })) els.sTooltips.checked = state.tooltips;
+});
+els.sDupes.addEventListener('change', () => {
+    if (!send({ action: 'setDupeMessages', value: els.sDupes.checked })) els.sDupes.checked = state.dupeMessages;
 });
 els.sMcp.addEventListener('change', () => {
     if (!send({ action: 'setMcp', value: els.sMcp.checked })) els.sMcp.checked = !!(state.mcp && state.mcp.enabled);
@@ -1589,11 +1709,12 @@ setInterval(() => { if (!document.hidden) wave.draw(); }, 250);
 
 // ---------------------------------------------------------------- keyboard & start
 document.addEventListener('keydown', (e) => {
-    if (e.key === '/' && document.activeElement !== els.q && !(e.target instanceof HTMLInputElement)) {
+    if (e.key === '/' && els.items.hidden && document.activeElement !== els.q && !(e.target instanceof HTMLInputElement)) {
         e.preventDefault();
         els.q.focus();
     } else if (e.key === 'Escape') {
         if (!els.settings.hidden) toggleSettings(false);
+        else if (!els.items.hidden) selectItem(null);
         else if (!els.details.hidden) closeDetails();
     }
 });
@@ -1602,6 +1723,193 @@ function clock(ms) {
     const d = new Date(ms);
     return d.toLocaleTimeString('en-GB', { hour12: false }) + '.' + String(d.getMilliseconds()).padStart(3, '0');
 }
+
+// ---------------------------------------------------------------- items tab
+// The mod follows the items; this only shows what it sends. All of it is server text, so text nodes only.
+const items = { data: null, selected: null, result: null, rows: [] };
+const shortClock = (ms) => clock(ms).slice(0, 8);
+function el(tag, props, ...children) {
+    const node = Object.assign(document.createElement(tag), props);
+    node.append(...children);
+    return node;
+}
+
+function showTab(tab) {
+    const onItems = tab === 'items';
+    document.body.dataset.tab = tab;
+    els.items.hidden = !onItems;
+    els.tabItems.setAttribute('aria-selected', String(onItems));
+    els.tabPackets.setAttribute('aria-selected', String(!onItems));
+    if (onItems) renderItems();
+    else { measure(); schedule(); }
+}
+
+function renderItems() {
+    const list = items.data ? items.data.items : [];
+    const warned = list.filter((i) => i.dupe && i.dupe.now);
+    els.tabWarns.hidden = !warned.length;
+    els.tabWarns.textContent = warned.length;
+    els.tabWarns.title = 'Possible duplicates';
+    if (els.items.hidden) return;
+
+    const testing = !!(items.data && items.data.testFrom);
+    els.testBtn.textContent = testing ? 'Stop test' : 'Start test';
+    els.testBtn.disabled = !state.connected;
+    const total = items.data ? items.data.total : 0;
+    els.itemsInfo.textContent = testing ? `Test running since ${shortClock(items.data.testFrom)}. Move your items around, then stop it`
+        : !items.data || !items.data.since ? ''
+        : `Tracking since ${shortClock(items.data.since)}, ${total.toLocaleString()} ${total === 1 ? 'item' : 'items'}`
+            + (total > list.length ? `, showing ${list.length}` : '');
+    renderWarnings(warned);
+
+    els.itemsHead.hidden = !list.length;
+    while (items.rows.length < list.length) {
+        const row = el('button', { className: 'item-row', type: 'button' },
+            el('span', {}, document.createTextNode(''), el('em')), el('span', { className: 'id' }), el('span', { className: 'where' }), el('span', { className: 'seen' }));
+        row.addEventListener('click', () => selectItem(row.dataset.id === items.selected ? null : row.dataset.id));
+        items.rows.push(row);
+        els.itemRows.append(row);
+    }
+    items.rows.forEach((row, i) => {
+        const item = list[i];
+        row.hidden = !item;
+        if (!item) return;
+        const [name, id, where, seen] = row.children;
+        row.dataset.id = item.id;
+        setPressed(row, item.id === items.selected);
+        name.firstChild.nodeValue = item.name || 'Unknown item';
+        name.lastChild.textContent = item.dupe ? `possible duplicate at ${shortClock(item.dupe.time)}` : '';
+        name.lastChild.hidden = !item.dupe;
+        id.textContent = item.id.slice(0, 8);
+        id.title = item.id + (item.key ? `, stored as ${item.key}` : '');
+        where.textContent = item.here ? item.where : item.where === 'null' ? 'unknown' : `was ${item.where}`;
+        where.className = item.here ? 'where' : 'where was';
+        seen.textContent = shortClock(item.lastSeen);
+    });
+
+    els.itemsEmpty.hidden = list.length > 0;
+    if (!list.length) {
+        els.itemsEmpty.replaceChildren(el('strong', { textContent: state.connected ? 'No items with a hidden ID yet' : "Can't reach Minecraft" }),
+            state.connected ? 'Open a chest or rejoin so the server sends your items again. Only servers with plugins that mark items have these IDs. Test recordings work with every item.'
+                : 'Start the game with PacketSpy installed. This page reconnects by itself.');
+    }
+    if (items.selected) send({ action: 'getItemHistory', id: items.selected });
+}
+
+let shownWarnings = '';
+function renderWarnings(warned) {
+    // Rebuilt only when it changes, so a button is not swapped out while you click it
+    const key = JSON.stringify(warned.map((i) => [i.id, i.dupe.where]));
+    if (key === shownWarnings) return;
+    shownWarnings = key;
+    els.warns.textContent = '';
+    if (!warned.length) return;
+    for (const item of warned.slice(0, 5)) {
+        const show = el('button', { className: 'btn', textContent: 'Show history' });
+        show.addEventListener('click', () => selectItem(item.id));
+        const line = el('div', { className: 'warn' }, el('span', {}, el('strong', { textContent: 'Possible duplicate: ' }), `${item.name} in ${item.dupe.where}`), show);
+        if (item.key) {
+            const ignore = el('button', { className: 'btn', textContent: 'Ignore this kind of ID', title: `Never warn about IDs stored as ${item.key}. You can undo this in Settings` });
+            ignore.addEventListener('click', () => {
+                if (send({ action: 'ignoreItemKey', key: item.key })) note(`No more warnings about IDs stored as ${item.key}. Undo this in Settings`);
+            });
+            line.append(ignore);
+        }
+        els.warns.append(line);
+    }
+    els.warns.append(el('p', { textContent: (warned.length > 5 ? `And ${warned.length - 5} more below. ` : '')
+        + 'These slots hold items with the same hidden ID. That is not proof: some plugins put one ID on many items.' }));
+}
+
+function selectItem(id) {
+    const item = id && items.data && items.data.items.find((i) => i.id === id);
+    items.selected = item ? id : null;
+    els.history.hidden = !item;
+    if (item) {
+        els.hName.textContent = item.name;
+        els.hId.textContent = item.id + (item.key ? `, stored as ${item.key}` : '');
+        els.events.textContent = '';
+        items.eventKey = '';
+    }
+    renderItems();
+}
+
+function renderEvents(events) {
+    const key = JSON.stringify(events);
+    if (key === items.eventKey) return;
+    items.eventKey = key;
+    const atEnd = els.events.scrollTop + els.events.clientHeight >= els.events.scrollHeight - 20;
+    els.events.replaceChildren(...events.map((e) => el('li', {}, el('span', { className: 't', textContent: clock(e.time) }),
+        el('span', { className: e.direction === 'in' || e.direction === 'out' ? e.direction : '', textContent: e.direction }), el('span', { textContent: e.text }))));
+    if (!events.length) els.events.append(el('li', { textContent: 'Nothing yet' }));
+    if (atEnd) els.events.scrollTop = els.events.scrollHeight;
+}
+
+function renderResult() {
+    const r = items.result;
+    els.result.hidden = !r;
+    if (!r) return;
+    const list = (rows) => rows.length ? rows.map((i) => `${i.count} ${i.name}` + (i.id ? ` (ID ${i.id.slice(0, 8)})` : '')).join(', ') : 'nothing';
+    const facts = el('dl', {}, el('dt', { textContent: 'Gained' }), el('dd', { textContent: list(r.gained) }),
+        el('dt', { textContent: 'Lost' }), el('dd', { textContent: list(r.lost) }));
+    if (r.changed.length) facts.append(el('dt', { textContent: 'Changed' }), el('dd', { textContent: `${list(r.changed)}: same item with other data, like damage` }));
+    facts.append(el('dt', { textContent: 'Corrected by the server' }), el('dd', { textContent: r.corrected.length
+        ? r.corrected.map((c) => `${c.where} at ${shortClock(c.time)}`).join(', ') : 'nothing' }));
+    const show = el('button', { className: 'btn', textContent: 'Show packets from this test' });
+    show.addEventListener('click', () => { setTimeFilter([r.from, r.to]); showTab('packets'); });
+    const close = el('button', { className: 'btn', textContent: 'Close' });
+    close.addEventListener('click', () => { items.result = null; renderResult(); });
+    els.result.replaceChildren(el('h3', { textContent: `Test from ${shortClock(r.from)} to ${shortClock(r.to)}` }), facts,
+        ...(r.onlyInventory ? [el('p', { textContent: 'Not the same container was open at the start and the end, so only your inventory and cursor are compared.' })] : []),
+        el('p', { textContent: 'This is what your game believes. An item is only certain once the server sends it again, for example after you reopen the container or rejoin.' }),
+        el('div', { className: 'group' }, show, close));
+}
+
+function setTimeFilter(range) {
+    state.filter.time = range;
+    els.timeFilter.hidden = !range;
+    if (range) els.timeFilter.textContent = `${shortClock(range[0])} to ${shortClock(range[1])} \u00d7`;
+    rebuildView();
+}
+
+function renderIgnored(keys) {
+    els.ignoredBox.hidden = !keys.length;
+    els.ignored.replaceChildren(...keys.map((key) => {
+        const button = el('button', { className: 'btn', textContent: 'Stop ignoring' });
+        button.addEventListener('click', () => send({ action: 'unignoreItemKey', key }));
+        return el('li', {}, el('span', { textContent: key }), button);
+    }));
+}
+
+els.tabPackets.addEventListener('click', () => showTab('packets'));
+els.tabItems.addEventListener('click', () => showTab('items'));
+for (const tab of [els.tabPackets, els.tabItems]) {
+    tab.addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        const other = tab === els.tabItems ? els.tabPackets : els.tabItems;
+        other.focus();
+        other.click();
+    });
+}
+els.timeFilter.addEventListener('click', () => setTimeFilter(null));
+els.hClose.addEventListener('click', () => selectItem(null));
+els.hCopy.addEventListener('click', async () => { await copyText(items.selected); note('Copied the ID'); });
+els.hFind.addEventListener('click', () => {
+    // Item data has a UUID either as text or as four numbers: [I;1,2,3,4]
+    const hex = items.selected.replaceAll('-', '');
+    const ints = [0, 8, 16, 24].map((i) => parseInt(hex.slice(i, i + 8), 16) | 0);
+    els.q.value = `${items.selected}|I; ?${ints.join(', ?')}\\b`;
+    setPressed(els.regex, true);
+    setInside(true);
+    setTimeFilter(null);
+    applySearch();
+    showTab('packets');
+});
+els.testBtn.addEventListener('click', () => {
+    const testing = items.data && items.data.testFrom;
+    if (!testing) { items.result = null; renderResult(); }
+    if (!send({ action: testing ? 'stopTest' : 'startTest' })) note("Can't reach Minecraft");
+});
 
 window.addEventListener('resize', () => { measure(); schedule(); });
 

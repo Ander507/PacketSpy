@@ -8,14 +8,11 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
@@ -36,13 +33,15 @@ final class McpTools {
     private final FullTextStore texts;
     private final FullTextStore bytes;
     private final Supplier<JsonObject> status;
+    private final ItemTracker items;
 
     /** status: capture settings to report (muted packets, movement, deep inspection, ...). */
-    McpTools(Supplier<PacketHistory> history, FullTextStore texts, FullTextStore bytes, Supplier<JsonObject> status) {
+    McpTools(Supplier<PacketHistory> history, FullTextStore texts, FullTextStore bytes, Supplier<JsonObject> status, ItemTracker items) {
         this.history = history;
         this.texts = texts;
         this.bytes = bytes;
         this.status = status;
+        this.items = items;
     }
 
     // ------------------------------------------------------------------ tool list
@@ -138,7 +137,7 @@ final class McpTools {
                 case "search_packets" -> search(packets, args);
                 case "get_packet" -> getPacket(packets, args);
                 case "find_problems" -> result(problems(packets));
-                case "item_uuids" -> result(itemUuids());
+                case "item_uuids" -> result(items.itemUuids());
                 default -> null;
             };
         } catch (IllegalArgumentException e) {
@@ -392,199 +391,6 @@ final class McpTools {
         JsonArray out = new JsonArray();
         for (int i = Math.max(0, rows.size() - max); i < rows.size(); i++) out.add(rows.get(i));
         return out;
-    }
-
-    // ------------------------------------------------------------------ item_uuids
-
-    /** Where one UUID was seen. */
-    private static final class Sighting {
-        final String key;
-        final Set<String> items = new LinkedHashSet<>();
-        final List<String> places = new ArrayList<>();
-        final List<String> duplicateIn = new ArrayList<>();
-        int count;
-        long lastSeen;
-
-        Sighting(String key) {
-            this.key = key;
-        }
-    }
-
-    /** Most UUIDs remembered; the least recently seen are dropped first. */
-    static final int MAX_UUIDS = 10_000;
-    /**
-     * Item UUIDs are recorded as packets arrive (see record), not looked up in the packet history: on a busy
-     * server the 5,000 kept packets cover only seconds, and the inventory packet sent on join would be long gone.
-     */
-    private final Map<UUID, Sighting> seen = new LinkedHashMap<>(16, 0.75f, true) {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<UUID, Sighting> eldest) {
-            return size() > MAX_UUIDS;
-        }
-    };
-    private long itemsWithUuids;
-    /** What the client was last told is in each slot: "container:slot" -> UUID (only items that have one). */
-    private final Map<String, UUID> slots = new HashMap<>();
-    private static final Pattern LIST_INDEX = Pattern.compile("^[A-Za-z_]+\\[(\\d+)\\]$");
-
-    /** Called for every packet added to the history, on the thread that formats packets. */
-    void record(PacketHistory.Entry entry) {
-        List<Object[]> items = new ArrayList<>();   // {path, item, components}
-        collectItems(entry.packet().get("data"), "", items);
-        boolean inventoryPacket = switch (entry.name()) {
-            case "container_set_content", "container_set_slot", "set_player_inventory" -> true;
-            default -> false;
-        };
-        if (items.isEmpty() && !inventoryPacket) return;
-        Map<UUID, Integer> inThisPacket = new LinkedHashMap<>();
-        JsonElement dataElement = entry.packet().get("data");
-        JsonObject data = dataElement != null && dataElement.isJsonObject() ? dataElement.getAsJsonObject() : new JsonObject();
-        // Inventory packets: which container and slot each item is in. Field names: Yarn on 1.21.x, Mojang on 26.x
-        String container = switch (entry.name()) {
-            case "container_set_content", "container_set_slot" -> {
-                Long id = number(data, "containerId", "syncId");
-                yield id == null || id < 0 ? null : "container " + id;   // -1: the item on the mouse cursor
-            }
-            case "set_player_inventory" -> "player inventory";
-            default -> null;
-        };
-        Long packetSlot = number(data, "slot");
-        synchronized (seen) {
-            if (container != null && entry.name().equals("container_set_content")) {
-                slots.keySet().removeIf(key -> key.startsWith(container + ":"));
-            } else if (container != null && packetSlot != null) {
-                slots.remove(container + ":" + packetSlot);   // the new item may be empty or plain (not in items)
-            }
-            Set<UUID> touched = new LinkedHashSet<>();
-            for (Object[] item : items) {
-                String slotKey = null;
-                if (container != null) {
-                    java.util.regex.Matcher m = LIST_INDEX.matcher((String) item[0]);
-                    if (entry.name().equals("container_set_content") && m.matches()) slotKey = container + ":" + m.group(1);
-                    else if (!entry.name().equals("container_set_content") && packetSlot != null && packetSlot >= 0) slotKey = container + ":" + packetSlot;
-                }
-                if (slotKey != null) slots.remove(slotKey);
-                String components = fullText(entry, (String) item[2]);
-                List<ItemDataScan.Found> uuids = ItemDataScan.uuids(components);
-                if (!uuids.isEmpty()) itemsWithUuids++;
-                for (ItemDataScan.Found found : uuids) {
-                    Sighting sighting = seen.computeIfAbsent(found.uuid(), u -> new Sighting(found.key()));
-                    sighting.count++;
-                    sighting.lastSeen = entry.time();
-                    if (sighting.items.size() < 10) sighting.items.add((String) item[1]);
-                    String place = Instant.ofEpochMilli(entry.time()) + " seq " + entry.seq() + " " + entry.name() + " " + item[0];
-                    if (sighting.places.size() < 10) sighting.places.add(place);
-                    if (inThisPacket.merge(found.uuid(), 1, Integer::sum) == 2 && sighting.duplicateIn.size() < 10) {
-                        sighting.duplicateIn.add(place + ": twice in this packet");
-                    }
-                    if (slotKey != null) {
-                        slots.put(slotKey, found.uuid());
-                        touched.add(found.uuid());
-                    }
-                }
-            }
-            // The same UUID in two slots of one container at once, even when sent in separate packets
-            if (container != null) {
-                for (UUID uuid : touched) {
-                    List<String> where = new ArrayList<>();
-                    for (Map.Entry<String, UUID> e : slots.entrySet()) {
-                        if (e.getValue().equals(uuid) && e.getKey().startsWith(container + ":")) where.add(e.getKey().substring(container.length() + 1));
-                    }
-                    Sighting sighting = seen.get(uuid);
-                    if (where.size() >= 2 && sighting != null && sighting.duplicateIn.size() < 10) {
-                        where.sort(java.util.Comparator.comparingInt(Integer::parseInt));
-                        sighting.duplicateIn.add(Instant.ofEpochMilli(entry.time()) + " seq " + entry.seq() + ": in " + container
-                                + " slots " + String.join(", ", where) + " at the same time");
-                    }
-                }
-            }
-        }
-    }
-
-    private static Long number(JsonObject data, String... keys) {
-        for (String key : keys) {
-            JsonElement value = data.get(key);
-            if (value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber()) return value.getAsLong();
-        }
-        return null;
-    }
-
-    private JsonObject itemUuids() {
-        JsonArray rows = new JsonArray();
-        int duplicates = 0;
-        int total;
-        long withUuids;
-        synchronized (seen) {
-            total = seen.size();
-            withUuids = itemsWithUuids;
-            // Dupes first, then the most recently seen
-            List<Map.Entry<UUID, Sighting>> sorted = new ArrayList<>(seen.entrySet());
-            sorted.sort((a, b) -> {
-                int dupe = Boolean.compare(!b.getValue().duplicateIn.isEmpty(), !a.getValue().duplicateIn.isEmpty());
-                return dupe != 0 ? dupe : Long.compare(b.getValue().lastSeen, a.getValue().lastSeen);
-            });
-            for (Map.Entry<UUID, Sighting> e : sorted) {
-                Sighting s = e.getValue();
-                JsonObject row = new JsonObject();
-                row.addProperty("uuid", e.getKey().toString());
-                if (s.key != null) row.addProperty("key", s.key);
-                row.add("items", GSON.toJsonTree(s.items));
-                row.addProperty("times_seen", s.count);
-                row.add("seen_at", GSON.toJsonTree(s.places));
-                if (!s.duplicateIn.isEmpty()) {
-                    duplicates++;
-                    row.addProperty("DUPLICATE", "on two items at once: two slots of one inventory, or twice in one packet");
-                    row.add("duplicate_in", GSON.toJsonTree(s.duplicateIn));
-                }
-                if (s.items.size() > 1) row.addProperty("different_items", "the same UUID was on different item types");
-                if (rows.size() < 300) rows.add(row);
-            }
-        }
-        JsonObject out = new JsonObject();
-        out.addProperty("uuids_found", total);
-        out.addProperty("possible_dupes", duplicates);
-        out.addProperty("items_with_uuids_seen", withUuids);
-        if (total > rows.size()) out.addProperty("shown", rows.size() + " (possible dupes first, then the most recently seen)");
-        out.add("uuids", rows);
-        out.addProperty("note", "Only items the player's client was sent are seen: their inventory, containers they "
-                + "opened, equipment and dropped items nearby. The same UUID showing up again in later packets is normal "
-                + "(the same item sent again, or moved); the same UUID in two slots of one inventory at the same time, or "
-                + "twice in one packet, is not. Slots are tracked from container_set_content / container_set_slot / "
-                + "set_player_inventory. "
-                + "Recorded since MCP was turned on, also from packets no longer kept; the seq numbers may be gone.");
-        return out;
-    }
-
-    /** Finds item objects ({"item": ..., "components": ...}) anywhere in a packet's data. */
-    private static void collectItems(JsonElement node, String path, List<Object[]> out) {
-        if (node == null) return;
-        if (node.isJsonObject()) {
-            JsonObject object = node.getAsJsonObject();
-            if (object.has("item") && object.has("components") && object.get("components").isJsonPrimitive()) {
-                out.add(new Object[] {path.isEmpty() ? "(root)" : path, object.get("item").getAsString(), object.get("components").getAsString()});
-            }
-            for (Map.Entry<String, JsonElement> e : object.entrySet()) {
-                collectItems(e.getValue(), path.isEmpty() ? e.getKey() : path + "." + e.getKey(), out);
-            }
-        } else if (node.isJsonArray()) {
-            JsonArray array = node.getAsJsonArray();
-            for (int i = 0; i < array.size(); i++) collectItems(array.get(i), path + "[" + i + "]", out);
-        }
-    }
-
-    /** components may be shortened ("... (N chars)"); look up the full text if it was. */
-    private String fullText(PacketHistory.Entry entry, String components) {
-        if (!components.endsWith(" chars)")) return components;
-        JsonElement cuts = entry.packet().get("cuts");
-        if (cuts == null || !cuts.isJsonArray()) return components;
-        for (JsonElement element : cuts.getAsJsonArray()) {
-            JsonObject cut = element.getAsJsonObject();
-            JsonArray path = cut.getAsJsonArray("path");
-            if (cut.has("kind") || path.isEmpty() || !"components".equals(path.get(path.size() - 1).getAsString())) continue;
-            String full = texts.get(cut.get("id").getAsLong());
-            if (full != null && full.startsWith(components.substring(0, Math.min(components.length(), 200)))) return full;
-        }
-        return components;
     }
 
     // ------------------------------------------------------------------ arguments

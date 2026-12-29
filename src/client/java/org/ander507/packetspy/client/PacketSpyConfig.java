@@ -27,6 +27,10 @@ public class PacketSpyConfig {
     public static volatile boolean deepInspection = false;
     /** Show UUIDs from an item's custom data in its tooltip (and the custom data itself with F3+H). */
     public static volatile boolean itemTooltips = true;
+    /** Kinds of item ID (the key they are stored under) that never count as a duplicate. */
+    public static final List<String> ignoredItemKeys = new CopyOnWriteArrayList<>();
+    /** Also show possible duplicates in game. */
+    public static volatile boolean dupeMessages = false;
     public static int httpServerPort = 8888;
     public static int webSocketPort = 8887;
     /** When false the web UI is only reachable from this PC. Set to true to open it from a phone on the same network. */
@@ -49,6 +53,12 @@ public class PacketSpyConfig {
                     logPlayerMovementPackets = data.logPlayerMovementPackets;
                     deepInspection = data.deepInspection;
                     itemTooltips = data.itemTooltips;
+                    if (data.ignoredItemKeys != null) {
+                        ignoredItemKeys.clear();
+                        ignoredItemKeys.addAll(data.ignoredItemKeys);
+                        ignoredItemKeys.removeIf(java.util.Objects::isNull);
+                    }
+                    dupeMessages = data.dupeMessages;
                     httpServerPort = validPort(data.httpServerPort, 8888);
                     webSocketPort = validPort(data.webSocketPort, 8887);
                     allowLanAccess = data.allowLanAccess;
@@ -74,6 +84,8 @@ public class PacketSpyConfig {
             data.logPlayerMovementPackets = logPlayerMovementPackets;
             data.deepInspection = deepInspection;
             data.itemTooltips = itemTooltips;
+            data.ignoredItemKeys = new ArrayList<>(ignoredItemKeys);
+            data.dupeMessages = dupeMessages;
             data.httpServerPort = httpServerPort;
             data.webSocketPort = webSocketPort;
             data.allowLanAccess = allowLanAccess;
@@ -95,6 +107,8 @@ public class PacketSpyConfig {
         boolean logPlayerMovementPackets = true;
         boolean deepInspection = false;
         boolean itemTooltips = true;
+        List<String> ignoredItemKeys = new ArrayList<>();
+        boolean dupeMessages = false;
         int httpServerPort = 8888;
         int webSocketPort = 8887;
         boolean allowLanAccess = false;

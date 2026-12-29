@@ -56,6 +56,34 @@ final class ItemDataScan {
         return new ArrayList<>(found.values());
     }
 
+    private static final String CUSTOM_DATA = "minecraft:custom_data=>";
+
+    /**
+     * Only the custom data out of an item's components. Other components have UUIDs that say nothing about the
+     * item, such as the player on a head. Text that is not a list of components is returned as it is.
+     */
+    static String customData(String components) {
+        int start = components.indexOf(CUSTOM_DATA);
+        if (start < 0) return components.contains("=>") || components.startsWith("{!") ? "" : components;
+        start += CUSTOM_DATA.length();
+        int depth = 0;
+        char quote = 0;
+        for (int i = start; i < components.length(); i++) {
+            char c = components.charAt(i);
+            if (quote != 0) {
+                if (c == '\\') i++;
+                else if (c == quote) quote = 0;
+            } else if (c == '"' || c == '\'') {
+                quote = c;
+            } else if (c == '{' || c == '[') {
+                depth++;
+            } else if ((c == '}' || c == ']') && --depth <= 0) {
+                return components.substring(start, i + 1);
+            }
+        }
+        return components.substring(start);   // shortened text
+    }
+
     private static String keyBefore(String snbt, int valueStart) {
         Matcher key = KEY_BEFORE.matcher(snbt.substring(Math.max(0, valueStart - 200), valueStart));
         if (!key.find()) return null;

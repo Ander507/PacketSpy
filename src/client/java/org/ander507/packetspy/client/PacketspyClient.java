@@ -137,10 +137,9 @@ public class PacketspyClient implements ClientModInitializer {
             PacketSpyConfig.save();
         }
         PacketHistory history = new PacketHistory(PacketHistory.DEFAULT_MAX_PACKETS);
-        McpTools tools = new McpTools(server::history, server.fullTexts(), server.fullBytes(), PacketspyClient::captureSettings);
+        McpTools tools = new McpTools(server::history, server.fullTexts(), server.fullBytes(), PacketspyClient::captureSettings, server.items());
         try {
             mcpServer = McpServer.start(PacketSpyConfig.mcpPort, tools, () -> PacketSpyConfig.mcpToken);
-            history.setListener(tools::record);
             server.setHistory(history);
             LOGGER.info("PacketSpy MCP server started on http://127.0.0.1:{}/mcp", PacketSpyConfig.mcpPort);
         } catch (IOException e) {
@@ -221,6 +220,13 @@ public class PacketspyClient implements ClientModInitializer {
             command = new ProcessBuilder("xdg-open", url);
         }
         command.start();
+    }
+
+    /** A possible duplicate was found; shown in game only if the user turned that on. */
+    static void showItemWarning(String text) {
+        if (!PacketSpyConfig.dupeMessages) return;
+        Minecraft client = Minecraft.getInstance();
+        client.execute(() -> message(client, "PacketSpy: " + text));
     }
 
     private static void message(Minecraft client, String text) {

@@ -83,6 +83,11 @@ final class PlayerNames {
         online.forEach(this::learn);
     }
 
+    /** True for a player seen on this server, or yourself. */
+    synchronized boolean isPlayer(UUID uuid) {
+        return uuid.equals(ownUuid) || names.containsKey(uuid);
+    }
+
     /** Who the packet is about. name is the packet's id, such as move_entity_pos. Never throws. */
     synchronized Match match(String direction, String name, Object packet) {
         if (direction.equals("OUT")) return Match.ME;
