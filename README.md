@@ -272,8 +272,9 @@ One self-contained file: no frameworks, no web fonts, no network requests beside
 * **Group repeats.** An identical packet (same direction, name and data) right after the previous one increases its `×N` counter instead of adding a row.
 * **Categories** come from regex rules on the packet id (`CATEGORY_RULES`, first match wins): Player, Entities, World, Inventory, Chat, Connection, Other.
 * **Waveform.** 120 buckets of 500 ms on a canvas: incoming drawn up, outgoing drawn down, square-root scale. It keeps showing traffic while the list is paused.
+* **Search** looks at names and class names, or with **Inside packets** also at the packet data (`searchText`, made on first use and kept on the packet). JSON escapes are removed from both sides, so typed text and text copied from the details panel both match. Text the mod shortened is only searched up to the cut until it is loaded; the status line says so.
 * **Details panel.** Builds highlighted JSON from text nodes, with Copy JSON (falls back to `execCommand` on non-secure LAN pages) and Mute.
-* **Saved in `localStorage`:** `packetspy.theme`, `packetspy.stack`, `packetspy.cat`, `packetspy.sort`.
+* **Saved in `localStorage`:** `packetspy.theme`, `packetspy.stack`, `packetspy.cat`, `packetspy.sort`, `packetspy.inside`.
 * **Theme colors:** CSS variables on `:root`. Dark is the default; light is set by `data-theme="light"` or by the system setting when the theme is `system`. Color only ever means direction (`--in` cyan, `--out` orange).
 * **Keyboard:** `/` focuses search, `Esc` closes settings/details, ↑/↓ move through packets when the list has focus.
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## Version 2.6 (in progress)
+
+### New
+*   **Minecraft 26.4 and 26.4.1**.
+*   **Search inside packets**: turn on **Inside packets** next to the search box to find any item, player name, chat text or number in the packet data, not just packet names.
+
 ## Version 2.5 - Full Data and AI Tools
 
 ### New

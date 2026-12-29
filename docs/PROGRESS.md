@@ -4,6 +4,8 @@ Last updated 2026-12-29. Design: `docs/superpowers/specs/2026-12-29-packetspy-2.
 
 * **Task 1 done: 26.4 and 26.4.1.** Target `26.4` (compat `mc26`), Loom 1.20.2, Gradle 9.9.4, Loader 0.20.1. All 19 versions compile and pass `verifyJar`. `KEY_F9` (66) and `KEY_F12` (69) are the same in 26.3, 26.4 and 26.4.1. Real game on 26.4.1: singleplayer capture works, 64 packet types in both directions.
 * Not checked: multiplayer on 26.4.1; the older versions in the real game since the build tool update.
+* **Task 2 done: search inside packets.** The switch is called **Inside packets** (the plan said Names / Everything). Checked on live 26.4.1 packets and with made-up ones: item, custom data ID, chat, regex, bad regex, new packets during a search, text loaded later, 5,000 packets of 19 KB (under 50 ms), phone width.
+* Next: Task 3, the player filter.
 * **Testing without touching the PC:** a throwaway copy with `fabric-client-gametest-api-v1` (in `implementation` and `productionRuntimeMods`), `-Dfabric.client.gametest` and a `fabric-client-gametest` entrypoint can create a world and run commands from code, with `prodClient`. Use this instead of clicking in the game. `--quickPlaySingleplayer` with the 1.21.8 world stopped before loading it.
 * Found: the 2.5 versions on Modrinth (`packet-spy`) don't list Fabric API as a required dependency, the 2.4 ones do. The owner has to fix that on the site.
 * `mod_version` is still 2.5 until Task 8. Building overwrites the published 2.5 jars in `release\` (ignored by git), so keep a copy.
