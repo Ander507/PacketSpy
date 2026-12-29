@@ -61,7 +61,8 @@ versions.json           Every supported Minecraft version + which jar ("target")
 gradle.properties       Loom/loader versions, mod_version, default target for the IDE
 build_release.bat       Builds every target into release/
 publish_release.bat     Checks, builds, previews and uploads a release to Modrinth (see "Releasing")
-publish/                The Gradle build behind it
+update_modrinth_page.bat  Updates the pictures and text on Modrinth from publish\page.json and page.md
+publish/                The Gradle build behind both
 check_versions.bat      Builds every target, then compiles + binary-checks it against each of its versions
 
 gradle/JarCheck.groovy  The check behind verifyJar, used by both builds
@@ -323,11 +324,13 @@ Already verified: multiplayer capture on 1.21.3, 1.21.8, 1.21.10, 1.21.11 and 26
 
 1. Set `mod_version` in `gradle.properties`, remove "(in progress)" from that version in `CHANGELOG.md`, and commit.
 2. Run `publish_release.bat`. It stops if something is uncommitted, the changelog section is missing or the token is not set. Then it tests, builds and checks every jar, shows what it would upload, and uploads only after you type the version number.
-3. Gallery images and the project description are changed by hand on Modrinth.
+3. For new pictures or page text, change `publish/page.json` (summary and gallery) and `publish/page.md` (description), then run `update_modrinth_page.bat`. It shows what would change and does it after you type `yes`.
 
-**Token:** make one at <https://modrinth.com/settings/pats> that may only read projects and create versions, and store it as the user environment variable `MODRINTH_TOKEN` (open a new terminal afterwards). Never put it in a file here or on a command line. Modrinth can't say beforehand whether such a token still works, so a wrong or expired one only shows at the first upload, before anything is sent.
+**Token:** make one at <https://modrinth.com/settings/pats> with Read projects, Create versions and Read versions, plus Write projects and Write versions for the page, and store it as the user environment variable `MODRINTH_TOKEN`. Never put it in a file here or on a command line. Modrinth can't say beforehand whether such a token still works, so a wrong or expired one only shows at the first upload, before anything is sent.
 
 **If it stops halfway:** `gradlew -p publish upload -PconfirmUpload=<version>` uploads what is missing without building again. Version numbers that are already on Modrinth are skipped.
+
+**The page:** gallery images that are not in `page.json` are removed from Modrinth, after the new ones are there. The page as it was, with the removed images, is saved in `publish/build/page-backup/` first. Images are compared by content (Modrinth names them after their SHA-1). `add_fabric_api_to` lists old versions that should get Fabric API as a required dependency.
 
 How it works: `publish/` is a small Gradle build with one project per jar in `versions.json`, using Modrinth's Minotaur plugin. Fabric jars get Fabric API as a required dependency, NeoForge jars get none. `"type": "beta"` on a target in `versions.json` uploads it as a beta. `gradlew -p publish preview` shows the list without sending anything, and `-PtestApi=http://127.0.0.1:<port>/v2` sends to a stand-in on this PC.
 

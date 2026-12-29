@@ -1,23 +1,3 @@
-# Modrinth page for 2.6
-
-Changed by hand on Modrinth, after the upload. Everything below the line goes in the description.
-
-**Summary:** A client-side mod for Fabric and NeoForge that shows Minecraft's network packets live on a simple web page.
-
-**Gallery** (`screenshots/2.6/`, all taken in the real game with test names):
-
-| File | Title |
-|---|---|
-| `1-items-duplicate.png` (featured) | Item tracking with a possible duplicate |
-| `2-tooltip.png` | Hidden item ID in the tooltip |
-| `3-player-filter.png` | Packets about one player |
-| `4-search-inside.png` | Search inside packets |
-| `5-test-recording.png` | What changed during a test |
-
-Remove "Live packet view", "Sort by packet type" and "Filter and light theme": they show the old page. "Works on your phone" is also the old page, but nothing new replaces it yet.
-
----
-
 PacketSpy shows the network packets your Minecraft client sends and receives, live, on a web page on your own computer.
 
 Press **F12** in game to open the page. Search and filter packets, open one to see everything in it, and save what you found. It works in singleplayer and multiplayer, and the server does not need it.

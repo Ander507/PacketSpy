@@ -1,0 +1,39 @@
+{
+  "summary": "A client-side mod for Fabric and NeoForge that shows Minecraft's network packets live on a simple web page.",
+  "gallery": [
+    {
+      "file": "screenshots/2.6/1-items-duplicate.png",
+      "title": "Item tracking with a possible duplicate",
+      "description": "See where each item with a hidden ID is and where it has been, with a warning when two slots hold the same ID.",
+      "featured": true
+    },
+    {
+      "file": "screenshots/2.6/2-tooltip.png",
+      "title": "Hidden item ID in the tooltip",
+      "description": "Many server plugins put a hidden ID on items. PacketSpy shows it in the tooltip."
+    },
+    {
+      "file": "screenshots/2.6/3-player-filter.png",
+      "title": "Packets about one player",
+      "description": "Pick a player to see only what the server tells you about them."
+    },
+    {
+      "file": "screenshots/2.6/4-search-inside.png",
+      "title": "Search inside packets",
+      "description": "Find any item, player name, chat text or number in the packet data."
+    },
+    {
+      "file": "screenshots/2.6/5-test-recording.png",
+      "title": "What changed during a test",
+      "description": "Press Start test, move your items and press Stop test to see what you gained and lost."
+    },
+    {
+      "file": "screenshots/4-phone.png",
+      "title": "Works on your phone",
+      "description": "Turn on LAN access and watch packets on your phone while you play."
+    }
+  ],
+  "add_fabric_api_to": [
+    "2.5"
+  ]
+}

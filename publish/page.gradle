@@ -1,0 +1,115 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.security.MessageDigest
+
+// ---------------------------------------------------------------------------
+// Makes the Modrinth page look like page.json (summary, gallery) and page.md (description).
+//   gradlew -p publish previewPage                    -> shows what would change; sends nothing
+//   gradlew -p publish updatePage -PconfirmPage=yes   -> changes it
+// Gallery images that are not in page.json are removed from Modrinth. Safe to run again after a failure.
+// ---------------------------------------------------------------------------
+def repo = file('..')
+String api = modrinthApi
+String project = "${api}/project/${modrinthProject}"
+def client = HttpClient.newHttpClient()
+
+def query = { Map values -> values.collect { k, v -> "${k}=" + URLEncoder.encode(v.toString(), 'UTF-8').replace('+', '%20') }.join('&') }
+
+def get = { String url ->
+    def answer = client.send(HttpRequest.newBuilder(URI.create(url)).header('User-Agent', 'PacketSpy release script').build(), HttpResponse.BodyHandlers.ofByteArray())
+    if (answer.statusCode() != 200) throw new GradleException("Modrinth did not answer as expected (HTTP ${answer.statusCode()}) for ${url}")
+    answer.body()
+}
+def getJson = { String url -> new JsonSlurper().parse(get(url), 'UTF-8') }
+
+def send = { String what, String method, String url, byte[] body, String type ->
+    def request = HttpRequest.newBuilder(URI.create(url)).header('User-Agent', 'PacketSpy release script')
+            .header('Authorization', System.getenv('MODRINTH_TOKEN').trim())
+            .method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofByteArray(body))
+    if (type) request.header('Content-Type', type)
+    def answer = client.send(request.build(), HttpResponse.BodyHandlers.ofString())
+    if (answer.statusCode() == 401) throw new GradleException("Stopped at: ${what}\nModrinth refused the token. It needs \"Write projects\" and \"Write versions\", and must not have expired.")
+    if (answer.statusCode() >= 300) throw new GradleException("Stopped at: ${what}\nModrinth answered HTTP ${answer.statusCode()}: ${answer.body().take(300)}")
+    println "Done: ${what}"
+}
+
+/** Images on Modrinth are named after the SHA-1 of the file that was uploaded. */
+def hashOf = { image -> ((image.raw_url ?: image.url) =~ /([0-9a-f]{40})[^\/]*$/).with { it.find() ? it.group(1) : null } }
+
+/** Everything that differs between Modrinth and page.json / page.md. */
+def compare = {
+    def page = new JsonSlurper().parse(file('page.json'), 'UTF-8')
+    String text = file('page.md').getText('UTF-8').replace('\r\n', '\n').trim()
+    if (!text || !page.summary || !page.gallery) throw new GradleException('page.json or page.md is empty')
+    def now = getJson(project)
+    def wanted = page.gallery.withIndex().collect { image, i ->
+        def f = new File(repo, image.file)
+        if (!f.exists()) throw new GradleException("${image.file} does not exist")
+        if (f.length() > 5 * 1024 * 1024) throw new GradleException("${image.file} is larger than 5 MB, Modrinth does not take it")
+        [file: f, hash: MessageDigest.getInstance('SHA-1').digest(f.bytes).encodeHex().toString(),
+         info: [title: image.title, description: image.description, featured: image.featured == true, ordering: i + 1]]
+    }
+    def there = now.gallery.groupBy(hashOf)
+    def body = [:]
+    if (now.description != page.summary) body.description = page.summary
+    if (now.body.replace('\r\n', '\n').trim() != text) body.body = text
+    [now     : now, text: body,
+     add     : wanted.findAll { !there[it.hash] },
+     change  : wanted.findAll { w -> there[w.hash] && w.info.any { k, v -> there[w.hash].first()[k] != v } }.collect { it + [url: there[it.hash].first().url] },
+     // Modrinth removes by address, and the same file has the same address: never touch one that is wanted
+     remove  : now.gallery.findAll { g -> !wanted*.hash.contains(hashOf(g)) },
+     versions: getJson("${project}/version?include_changelog=false").findAll { v ->
+         v.loaders.contains('fabric') && page.add_fabric_api_to.any { v.version_number.startsWith("${it}+") } && !v.dependencies.any { it.project_id == fabricApiProject }
+     }]
+}
+def count = { it.add.size() + it.change.size() + it.remove.size() + it.versions.size() + it.text.size() }
+
+tasks.register('previewPage') {
+    doLast {
+        def plan = compare()
+        plan.add.each { println "ADD IMAGE     ${it.info.ordering}. ${it.info.title}   (${repo.toPath().relativize(it.file.toPath())})" + (it.info.featured ? '   featured' : '') }
+        plan.change.each { println "KEEP IMAGE    ${it.info.ordering}. ${it.info.title}   (new place, title or text)" }
+        plan.remove.each { println "REMOVE IMAGE  ${it.title}" }
+        plan.versions.each { println "FABRIC API    add as required to ${it.name}" }
+        if (plan.text.description) println "SUMMARY       ${plan.text.description}"
+        if (plan.text.body) println "DESCRIPTION   replaced with:\n\n${plan.text.body.readLines().collect { '    ' + it }.join('\n')}\n"
+        println count(plan) ? "${count(plan)} changes. The page as it is now is saved first." : 'The page is already up to date.'
+    }
+}
+
+tasks.register('updatePage') {
+    doLast {
+        if (providers.gradleProperty('confirmPage').getOrNull() != 'yes') throw new GradleException('Nothing changed. It needs -PconfirmPage=yes')
+        if (!System.getenv('MODRINTH_TOKEN')?.trim()?.startsWith('mrp_')) throw new GradleException('MODRINTH_TOKEN is not set or is not a Modrinth token (see "Releasing" in README.md)')
+        def plan = compare()
+        if (!count(plan)) { println 'The page is already up to date.'; return }
+
+        // Removing an image can't be undone on Modrinth, so keep a copy of everything first
+        def backup = file("build/page-backup/${new Date().format('yyyy-MM-dd-HHmmss')}")
+        backup.mkdirs()
+        new File(backup, 'page.md').setText(plan.now.body, 'UTF-8')
+        new File(backup, 'project.json').setText(JsonOutput.prettyPrint(JsonOutput.toJson(plan.now)), 'UTF-8')
+        plan.remove.each { new File(backup, (it.raw_url ?: it.url).tokenize('/').last()).bytes = get(it.raw_url ?: it.url) }
+        println "Saved the page as it was in ${backup}"
+
+        plan.add.each { send("add image \"${it.info.title}\"", 'POST', "${project}/gallery?" + query([ext: it.file.name.tokenize('.').last()] + it.info), it.file.bytes, 'image/png') }
+        plan.change.each { send("update image \"${it.info.title}\"", 'PATCH', "${project}/gallery?" + query([url: it.url] + it.info), null, null) }
+        if (plan.text) send("page text (${plan.text.keySet().collect { it == 'body' ? 'description' : 'summary' }.join(', ')})", 'PATCH', project, JsonOutput.toJson(plan.text).getBytes('UTF-8'), 'application/json')
+        plan.versions.each { v ->
+            def dependencies = v.dependencies + [[project_id: fabricApiProject, version_id: null, file_name: null, dependency_type: 'required']]
+            send("Fabric API on ${v.name}", 'PATCH', "${api}/version/${v.id}", JsonOutput.toJson([dependencies: dependencies]).getBytes('UTF-8'), 'application/json')
+        }
+        // Old images go last, and only once every new one is really there
+        if (plan.remove) {
+            def after = compare()
+            if (after.add) throw new GradleException("Modrinth does not show these images yet, so no old image was removed. Run this again in a few minutes: ${after.add*.info*.title.join(', ')}")
+            plan.remove.each { send("remove image \"${it.title}\"", 'DELETE', "${project}/gallery?" + query([url: it.url]), null, null) }
+        }
+        int left = count(compare())
+        println left ? "Modrinth still shows ${left} differences. It can take a few minutes; run this again to check." : 'The page is up to date.'
+    }
+}

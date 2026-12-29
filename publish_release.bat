@@ -5,6 +5,9 @@ rem Releases the version in gradle.properties (mod_version) to Modrinth. Nothing
 rem Needs the MODRINTH_TOKEN environment variable, see "Releasing" in README.md.
 rem Safe to run again after a failure: jars that are already on Modrinth are skipped.
 
+rem A terminal that was open before the token was saved does not have it yet
+if not defined MODRINTH_TOKEN for /f "usebackq delims=" %%K in (`powershell -NoProfile -Command "[Environment]::GetEnvironmentVariable('MODRINTH_TOKEN','User')"`) do set "MODRINTH_TOKEN=%%K"
+
 set VERSION=
 for /f "tokens=2 delims==" %%V in ('findstr /b "mod_version=" gradle.properties') do set VERSION=%%V
 

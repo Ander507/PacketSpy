@@ -32,6 +32,9 @@ if (testApi.present) {
     api = testApi.get()
 }
 
+ext { modrinthApi = api; modrinthProject = PROJECT; fabricApiProject = FABRIC_API }
+apply from: 'page.gradle'
+
 /** The text under "## Version x" in CHANGELOG.md. */
 def readChangelog = {
     def lines = new File(repo, 'CHANGELOG.md').getText('UTF-8').readLines()
