@@ -60,6 +60,8 @@ build.gradle            Multi-version build (see "Building"), name table generat
 versions.json           Every supported Minecraft version + which jar ("target") covers it
 gradle.properties       Loom/loader versions, mod_version, default target for the IDE
 build_release.bat       Builds every target into release/
+publish_release.bat     Checks, builds, previews and uploads a release to Modrinth (see "Releasing")
+publish/                The Gradle build behind it
 check_versions.bat      Builds every target, then compiles + binary-checks it against each of its versions
 
 gradle/JarCheck.groovy  The check behind verifyJar, used by both builds
@@ -314,6 +316,20 @@ Testing means unit tests for the item and player tracking (`gradlew test`), comp
 * Then open `http://127.0.0.1:8888`, or connect a script to `ws://127.0.0.1:8887` and count the packets.
 
 Already verified: multiplayer capture on 1.21.3, 1.21.8, 1.21.10, 1.21.11 and 26.2, with readable names and foreign origins rejected; singleplayer capture on 26.4.1; the player filter with two extra (simulated) players in a real world on 1.21.8 and 26.4.1. `verifyJar` passes for all 19 versions.
+
+---
+
+## Releasing
+
+1. Set `mod_version` in `gradle.properties`, remove "(in progress)" from that version in `CHANGELOG.md`, and commit.
+2. Run `publish_release.bat`. It stops if something is uncommitted, the changelog section is missing or the token is not set. Then it tests, builds and checks every jar, shows what it would upload, and uploads only after you type the version number.
+3. Gallery images and the project description are changed by hand on Modrinth.
+
+**Token:** make one at <https://modrinth.com/settings/pats> that may only read projects and create versions, and store it as the user environment variable `MODRINTH_TOKEN` (open a new terminal afterwards). Never put it in a file here or on a command line. Modrinth can't say beforehand whether such a token still works, so a wrong or expired one only shows at the first upload, before anything is sent.
+
+**If it stops halfway:** `gradlew -p publish upload -PconfirmUpload=<version>` uploads what is missing without building again. Version numbers that are already on Modrinth are skipped.
+
+How it works: `publish/` is a small Gradle build with one project per jar in `versions.json`, using Modrinth's Minotaur plugin. Fabric jars get Fabric API as a required dependency, NeoForge jars get none. `"type": "beta"` on a target in `versions.json` uploads it as a beta. `gradlew -p publish preview` shows the list without sending anything, and `-PtestApi=http://127.0.0.1:<port>/v2` sends to a stand-in on this PC.
 
 ---
 

@@ -48,9 +48,9 @@ for /f "usebackq tokens=1,2" %%A in (`powershell -NoProfile -Command "(Get-Conte
 echo.
 if defined FAILED (
     echo Some versions failed, see above.
-    pause
+    if not "%~1"=="nopause" pause
     exit /b 1
 )
 echo All versions OK.
-pause
+if not "%~1"=="nopause" pause
 exit /b 0

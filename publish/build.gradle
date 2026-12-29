@@ -1,0 +1,160 @@
+import groovy.json.JsonSlurper
+
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.util.zip.ZipFile
+
+plugins {
+    id 'com.modrinth.minotaur' apply false
+}
+
+// ---------------------------------------------------------------------------
+//   gradlew -p publish checkReady                    -> is this version ready to be released?
+//   gradlew -p publish preview                       -> shows what would be uploaded; sends nothing
+//   gradlew -p publish upload -PconfirmUpload=2.6    -> uploads every jar that isn't on Modrinth yet
+// The token is read from MODRINTH_TOKEN only. Never print it or pass it on a command line.
+// ---------------------------------------------------------------------------
+final String PROJECT = 'Ag05LEYW'      // packet-spy
+final String FABRIC_API = 'P7dR8mSH'
+
+def repo = file('..')
+def props = new Properties()
+new File(repo, 'gradle.properties').withInputStream { props.load(it) }
+String modVersion = props.mod_version
+def table = new JsonSlurper().parse(new File(repo, 'versions.json'))
+
+String api = 'https://api.modrinth.com/v2'
+def testApi = providers.gradleProperty('testApi')
+if (testApi.present) {
+    // For trying out the upload against a stand-in. Only on this PC, because it is sent the token.
+    if (!(testApi.get() ==~ /http:\/\/127\.0\.0\.1:\d+\/v2/)) throw new GradleException('testApi must be http://127.0.0.1:<port>/v2')
+    api = testApi.get()
+}
+
+/** The text under "## Version x" in CHANGELOG.md. */
+def readChangelog = {
+    def lines = new File(repo, 'CHANGELOG.md').getText('UTF-8').readLines()
+    int start = lines.findIndexOf { it ==~ /## Version \Q${modVersion}\E(?![\d.]).*/ }
+    if (start < 0) throw new GradleException("CHANGELOG.md has no section \"## Version ${modVersion}\"")
+    if (lines[start].toLowerCase().contains('in progress')) throw new GradleException("CHANGELOG.md still says version ${modVersion} is in progress")
+    def text = lines.drop(start + 1).takeWhile { !it.startsWith('## ') }.join('\n').trim()
+    if (text.isEmpty()) throw new GradleException("The CHANGELOG.md section for ${modVersion} is empty")
+    text
+}
+
+/** Version numbers that are on Modrinth now. Fails if Modrinth can't say: it would accept the same number twice. */
+def onModrinth = {
+    def request = HttpRequest.newBuilder(URI.create("${api}/project/${PROJECT}/version")).header('User-Agent', 'PacketSpy release script').build()
+    def answer = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString())
+    if (answer.statusCode() != 200) throw new GradleException("Modrinth did not list the versions (HTTP ${answer.statusCode()}), nothing was sent")
+    new JsonSlurper().parseText(answer.body())*.version_number as Set
+}
+
+def jars = [neoforge: table.neoforge_targets, fabric: table.targets].collectMany { loader, targets ->
+    targets.collect { target ->
+        String number = "${modVersion}+mc${target.name}" + (loader == 'neoforge' ? '-neoforge' : '')
+        [project : "${loader}-${target.name}", loader: loader, number: number,
+         name    : "PacketSpy ${modVersion} for " + (loader == 'neoforge' ? 'NeoForge ' : '') + target.name,
+         type    : target.type ?: 'release', versions: target.versions,
+         file    : new File(repo, "release/${props.archives_base_name}-${number}.jar")]
+    }
+}
+
+/** The jar must be there and be what its name says. */
+def checkJar = { jar ->
+    if (!jar.file.exists()) throw new GradleException("${jar.file.name} is not in release/, build it first")
+    new ZipFile(jar.file).withCloseable { zip ->
+        def entry = zip.getEntry(jar.loader == 'neoforge' ? 'META-INF/neoforge.mods.toml' : 'fabric.mod.json')
+        def text = entry == null ? '' : zip.getInputStream(entry).getText('UTF-8')
+        if (!text.contains("\"${jar.number}\"")) throw new GradleException("${jar.file.name} does not contain PacketSpy ${jar.number}")
+    }
+}
+
+tasks.register('checkReady') {
+    doLast {
+        def git = new ProcessBuilder('git', 'status', '--porcelain').directory(repo).redirectErrorStream(true).start()
+        def changes = git.inputStream.text.trim()
+        if (git.waitFor() != 0) throw new GradleException("git status failed: ${changes}")
+        if (changes) throw new GradleException("There are uncommitted changes, commit them first:\n${changes}")
+        readChangelog()
+        String token = System.getenv('MODRINTH_TOKEN')?.trim()
+        if (!token) throw new GradleException('MODRINTH_TOKEN is not set (see "Releasing" in README.md)')
+        // Whether it is right only shows when uploading: Modrinth has no other call that tells for a token this limited
+        if (!token.startsWith('mrp_')) throw new GradleException('MODRINTH_TOKEN is not a Modrinth token (they start with mrp_)')
+        onModrinth()
+        println "PacketSpy ${modVersion} is ready to be built."
+    }
+}
+
+tasks.register('preview') {
+    doLast {
+        def done = onModrinth()
+        String changelog = readChangelog()
+        jars.each { jar ->
+            checkJar(jar)
+            println()
+            println(done.contains(jar.number) ? "ALREADY ON MODRINTH, will be skipped: ${jar.name}" : jar.name)
+            println "  number     ${jar.number}" + (jar.type == 'release' ? '' : "   (${jar.type})")
+            println "  loader     ${jar.loader}" + (jar.loader == 'fabric' ? ', needs Fabric API' : '')
+            println "  Minecraft  ${jar.versions.join(', ')}"
+            println "  file       ${jar.file.name} (${(jar.file.length() / 1024) as int} KB)"
+        }
+        println "\nChangelog, the same for every jar:\n\n${changelog}\n"
+        println "${jars.count { !done.contains(it.number) }} to upload, ${jars.count { done.contains(it.number) }} already there."
+    }
+}
+
+tasks.register('upload') {
+    description = 'Uploads every jar that is not on Modrinth yet.'
+}
+
+def previous = null
+jars.each { jar ->
+    project(":${jar.project}") {
+        apply plugin: 'base'
+        apply plugin: 'com.modrinth.minotaur'
+
+        modrinth {
+            apiUrl = api
+            projectId = PROJECT
+            token = providers.environmentVariable('MODRINTH_TOKEN').map { it.trim() }
+            versionNumber = jar.number
+            versionName = jar.name
+            versionType = jar.type
+            environment = 'client_only'
+            loaders = [jar.loader]
+            gameVersions = jar.versions
+            detectLoaders = false
+            autoAddDependsOn = false
+            uploadFile = jar.file
+            changelog = provider { readChangelog() }
+            if (jar.loader == 'fabric') {
+                dependencies { required.project FABRIC_API }
+            }
+        }
+
+        def task = tasks.named('modrinth') {
+            // The plugin would upload at once
+            doFirst {
+                if (providers.gradleProperty('confirmUpload').getOrNull() != modVersion) {
+                    throw new GradleException("Nothing sent. Uploading needs -PconfirmUpload=${modVersion}")
+                }
+                checkJar(jar)
+            }
+            onlyIf("${jar.number} is not on Modrinth yet") {
+                boolean there = onModrinth().contains(jar.number)
+                if (there) println "Skipped, already on Modrinth: ${jar.number}"
+                !there
+            }
+            outputs.upToDateWhen { false }
+        }
+        // One at a time, oldest Minecraft first, so the newest is on top of the list. A failure stops the rest.
+        if (previous != null) {
+            def before = previous
+            task.configure { mustRunAfter(before) }
+        }
+        previous = task
+        rootProject.tasks.named('upload') { dependsOn(task) }
+    }
+}

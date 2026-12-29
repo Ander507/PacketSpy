@@ -1,0 +1,20 @@
+// Uploads a release to Modrinth. Used by ..\publish_release.bat; a build of its own so it needs no Minecraft.
+import groovy.json.JsonSlurper
+
+pluginManagement {
+    repositories { gradlePluginPortal() }
+    plugins { id 'com.modrinth.minotaur' version '2.10.0' }
+}
+
+rootProject.name = 'PacketSpy-publish'
+
+// One project per jar, because the plugin uploads one version per project
+def table = new JsonSlurper().parse(file('../versions.json'))
+[neoforge: table.neoforge_targets, fabric: table.targets].each { loader, targets ->
+    targets.each { target ->
+        def name = "${loader}-${target.name}"
+        include name
+        project(":${name}").projectDir = file("build/jars/${name}")
+        project(":${name}").projectDir.mkdirs()
+    }
+}

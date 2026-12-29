@@ -22,11 +22,14 @@ Last updated 2026-12-29. Design: `docs/superpowers/specs/2026-12-29-packetspy-2.
 * Checked: `check_versions.bat` for all 19 Fabric and 13 NeoForge versions; every NeoForge jar in a real game joined to a real server (1.21.1, 1.21.8, 1.21.10, 1.21.11, 26.2, 26.3 on a server without the mod, 26.4.1) and 1.21.8 in singleplayer: page, tooltip, F9 everywhere, Items tab with a possible duplicate. Fabric in a real game on 1.21.8 and 26.4.1 after the split.
 * Two things only the real game showed: NeoForge makes Java prefer IPv6, so the page didn't load until the servers were tied to 127.0.0.1 (`thisPc()`); and 26.x shows a warning screen at start for `logoFile`.
 * Not checked for Task 7: a second player, other mods installed next to it, the AI tools (MCP), the NeoForge launcher install (tests used NeoForge's development launcher with the real jar in `mods`), pressing F12 itself.
-* Next: Task 8, the Modrinth upload script, for both loaders. The owner made a token that can read projects and create versions; it goes in `MODRINTH_TOKEN`.
+* **Task 8 done: `publish_release.bat`** uploads both loaders (see "Releasing" in README). Tested in a copy with version 2.6 and small stand-in jars, against a stand-in Modrinth on this PC: every stop condition, refused token, failure halfway, running again, and what is sent for all 12 jars. Nothing was sent to the real Modrinth.
+* Not checked for Task 8: a real upload, the owner's token, and the whole script with the real build in one go (the stand-in run skipped `check_versions.bat`, which passed on its own in Task 7).
+* A token that may only read projects and create versions can't be checked before the first upload: Modrinth answers public pages even with a wrong one.
+* Next: Task 9, the release. The owner runs `publish_release.bat`.
 * **Testing without touching the PC:** a throwaway copy with `fabric-client-gametest-api-v1` (in `implementation` and `productionRuntimeMods`), `-Dfabric.client.gametest` and a `fabric-client-gametest` entrypoint can create a world and run commands from code, with `prodClient`. Use this instead of clicking in the game. A second player: `new ServerPlayer` + `Connection` in an `EmbeddedChannel` + `PlayerList.placeNewPlayer`; older versions then also need `-Dfabric.client.gametest.disableNetworkSynchronizer=true`. `--quickPlaySingleplayer` with the 1.21.8 world stopped before loading it.
 * Found: the 2.5 versions on Modrinth (`packet-spy`) don't list Fabric API as a required dependency, the 2.4 ones do. The owner has to fix that on the site.
 * `gradlew build` does not refresh `release\`: run `releaseJar` before `verifyJar`, or it checks an old jar. All 19 versions pass with the Task 3 jars.
-* `mod_version` is still 2.5 until Task 8. Building overwrites the published 2.5 jars in `release\` (ignored by git), so keep a copy.
+* `mod_version` is still 2.5 until Task 9. Building overwrites the published 2.5 jars in `release\` (ignored by git), so keep a copy.
 
 ---
 
