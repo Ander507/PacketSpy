@@ -2,9 +2,21 @@
 
 PacketSpy is a **client-side mod for Fabric and NeoForge** for Minecraft that shows every network packet the game sends and receives, live, in a web page. It works in singleplayer and on multiplayer servers, for **Minecraft 1.21 – 1.21.11 and 26.1 – 26.4.1**.
 
+**[Download on Modrinth](https://modrinth.com/mod/packet-spy)** · **[Documentation](https://www.ander507.dev/docs/packetspy)** · [Changelog](CHANGELOG.md) · [Which jar do I need?](SUPPORTED_VERSIONS.md)
+
+![The Items tab with a possible duplicate and the history of the item](screenshots/2.6/1-items-duplicate.png)
+
 In game, press **F12** (or open `http://127.0.0.1:8888`) to open the web UI. There you can search, filter by direction, category and player, sort by time or packet type, open a packet to see all its fields as JSON, mute noisy packets and save what you see as text or as a capture file you can open again. Press **F9** to mark a moment in the list. The **Items** tab follows items with a hidden ID, warns about possible duplicates and compares your items before and after a test.
 
-This README is the main reference for the project, written so that a person or an AI assistant can understand and change the code without reading all of it first. `SUMMARY.md` and `mod_summary.md` are older store-page texts and are out of date.
+PacketSpy only looks: it never sends, changes, delays or blocks packets.
+
+| Hidden item ID in the tooltip | Packets about one player |
+|---|---|
+| ![Tooltip with a hidden item ID](screenshots/2.6/2-tooltip.png) | ![Packet list filtered to one player](screenshots/2.6/3-player-filter.png) |
+| **Search inside packets** | **What changed during a test** |
+| ![Searching for elytra inside packets](screenshots/2.6/4-search-inside.png) | ![Result of a test recording](screenshots/2.6/5-test-recording.png) |
+
+This README is the main reference for the project, written so that a person or an AI assistant can understand and change the code without reading all of it first. The text of the Modrinth page is in `publish/page.md`; `SUMMARY.md` and `mod_summary.md` are older versions of it and are out of date.
 
 ---
 
@@ -316,7 +328,7 @@ Testing means unit tests for the item and player tracking (`gradlew test`), comp
   The server runs in `run/prod-server-<mc>/`. Set `online-mode=false` and `white-list=false` in its `server.properties` (26.3 servers turn the whitelist on by default) and `eula=true` in `eula.txt`. `-PmodJar=path\to\jar` runs another PacketSpy jar instead of the one just built, for example an older release.
 * Then open `http://127.0.0.1:8888`, or connect a script to `ws://127.0.0.1:8887` and count the packets.
 
-Already verified: multiplayer capture on 1.21.3, 1.21.8, 1.21.10, 1.21.11 and 26.2, with readable names and foreign origins rejected; singleplayer capture on 26.4.1; the player filter with two extra (simulated) players in a real world on 1.21.8 and 26.4.1. `verifyJar` passes for all 19 versions.
+Already verified: multiplayer capture on 1.21.3, 1.21.8, 1.21.10, 1.21.11 and 26.2, with readable names and foreign origins rejected; singleplayer capture on 26.4.1; the player filter with two extra (simulated) players in a real world on 1.21.8 and 26.4.1. For 2.6 also the release jars on NeoForge 1.21.1 (with a second player) and 26.3, both on a server without the mod. `verifyJar` passes for all 19 versions.
 
 ---
 
@@ -345,7 +357,7 @@ One self-contained file: no frameworks, no web fonts, no network requests beside
 * **Sorting** (`#sort`):
   * `bottom` / `top`: by time, live.
   * `name` / `common`: one row per packet type (direction + name) with totals; click a type to list its packets. Rebuilt at most once a second, and not while the mouse is over the list, so rows don't move under the pointer.
-* **Group repeats.** An identical packet (same direction, name and data) right after the previous one increases its `×N` counter instead of adding a row.
+* **Group repeats.** An identical packet (same direction, name and data) right after the previous one increases its `×N` counter instead of adding a row. **Known bug:** this has not grouped anything since 2.4, because `addPacket` compares `in` with `IN`.
 * **Categories** come from regex rules on the packet id (`CATEGORY_RULES`, first match wins): Player, Entities, World, Inventory, Chat, Connection, Other.
 * **Waveform.** 120 buckets of 500 ms on a canvas: incoming drawn up, outgoing drawn down, square-root scale. It keeps showing traffic while the list is paused.
 * **Search** looks at names and class names, or with **Inside packets** also at the packet data (`searchText`, made on first use and kept on the packet). JSON escapes are removed from both sides, so typed text and text copied from the details panel both match. Text the mod shortened is only searched up to the cut until it is loaded; the status line says so.
@@ -363,7 +375,7 @@ One self-contained file: no frameworks, no web fonts, no network requests beside
 ## Installing (players)
 
 1. Install Fabric Loader and Fabric API, or NeoForge, for your Minecraft version.
-2. Put the matching jar (NeoForge jars have `neoforge` in the name) from `release\` into `.minecraft/mods` (see `SUPPORTED_VERSIONS.md`; a wrong jar is refused with a clear message).
+2. Download the matching jar from [Modrinth](https://modrinth.com/mod/packet-spy/versions) (NeoForge jars have `neoforge` in the name; your own builds are in `release\`) and put it in `.minecraft/mods` (see `SUPPORTED_VERSIONS.md`; a wrong jar is refused with a clear message).
 3. Start the game and press **F12**.
 
 To view from a phone on the same network, set `"allowLanAccess": true` in `config/packetspy.json`, restart, and open the address printed in the game log (`>> Mobile : http://192.168.x.x:8888`).
