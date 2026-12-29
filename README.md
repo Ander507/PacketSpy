@@ -1,6 +1,6 @@
 # PacketSpy
 
-PacketSpy is a **client-side mod for Fabric and NeoForge** for Minecraft that shows every network packet the game sends and receives, live, in a web page. It works in singleplayer and on multiplayer servers, for **Minecraft 1.21 – 1.21.11 and 26.1 – 26.3**.
+PacketSpy is a **client-side mod for Fabric and NeoForge** for Minecraft that shows every network packet the game sends and receives, live, in a web page. It works in singleplayer and on multiplayer servers, for **Minecraft 1.21 – 1.21.11 and 26.1 – 26.4.1**.
 
 In game, press **F12** (or open `http://127.0.0.1:8888`) to open the web UI. There you can search, filter by direction, category and player, sort by time or packet type, open a packet to see all its fields as JSON, mute noisy packets and save what you see as text or as a capture file you can open again. Press **F9** to mark a moment in the list. The **Items** tab follows items with a hidden ID, warns about possible duplicates and compares your items before and after a test.
 
@@ -13,7 +13,7 @@ This README is the main reference for the project, written so that a person or a
 | | |
 |---|---|
 | Mod id | `packetspy` (client only, `"environment": "client"`) |
-| Version | `2.5` (`mod_version` in `gradle.properties`) |
+| Version | `2.6` (`mod_version` in `gradle.properties`) |
 | Minecraft | 1.21 – 1.21.11 and 26.1 – 26.4.1, one jar per version range |
 | Loader / API | Fabric Loader + Fabric API, or NeoForge (from 2.6) |
 | Java | 21 for the 1.21.x jars, 25 for the 26.x jars |
@@ -261,12 +261,12 @@ gradlew verifyJar -Ptarget=26.1-26.2 -Pmc=26.2   rem binary check of release\<ja
 
 | Jar | Minecraft | Why a new jar starts here |
 |---|---|---|
-| `PacketSpy-2.5+mc1.21-1.21.8.jar` | 1.21 – 1.21.8 | |
-| `PacketSpy-2.5+mc1.21.9-1.21.10.jar` | 1.21.9 – 1.21.10 | Key bindings use registered `KeyMapping.Category` objects |
-| `PacketSpy-2.5+mc1.21.11.jar` | 1.21.11 | Mojang renamed `ResourceLocation` to `Identifier` |
-| `PacketSpy-2.5+mc26.1-26.2.jar` | 26.1 – 26.2 | No more obfuscation, Java 25, Fabric API renamed to Mojang names (`KeyMappingHelper`) |
-| `PacketSpy-2.5+mc26.3.jar` | 26.3 | GLFW replaced by SDL: key codes changed (`InputConstants.KEY_F12` is 301 before, 69 in 26.3) |
-| `PacketSpy-<next>+mc26.4.jar` | 26.4 – 26.4.1 | No code change; built against 26.4's own Minecraft and Fabric API (first released with 2.6) |
+| `PacketSpy-2.6+mc1.21-1.21.8.jar` | 1.21 – 1.21.8 | |
+| `PacketSpy-2.6+mc1.21.9-1.21.10.jar` | 1.21.9 – 1.21.10 | Key bindings use registered `KeyMapping.Category` objects |
+| `PacketSpy-2.6+mc1.21.11.jar` | 1.21.11 | Mojang renamed `ResourceLocation` to `Identifier` |
+| `PacketSpy-2.6+mc26.1-26.2.jar` | 26.1 – 26.2 | No more obfuscation, Java 25, Fabric API renamed to Mojang names (`KeyMappingHelper`) |
+| `PacketSpy-2.6+mc26.3.jar` | 26.3 | GLFW replaced by SDL: key codes changed (`InputConstants.KEY_F12` is 301 before, 69 in 26.3) |
+| `PacketSpy-2.6+mc26.4.jar` | 26.4 – 26.4.1 | No code change; built against 26.4's own Minecraft and Fabric API |
 
 ### NeoForge
 

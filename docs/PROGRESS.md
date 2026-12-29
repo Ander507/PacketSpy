@@ -25,11 +25,14 @@ Last updated 2026-12-29. Design: `docs/superpowers/specs/2026-12-29-packetspy-2.
 * **Task 8 done: `publish_release.bat`** uploads both loaders (see "Releasing" in README). Tested in a copy with version 2.6 and small stand-in jars, against a stand-in Modrinth on this PC: every stop condition, refused token, failure halfway, running again, and what is sent for all 12 jars. Nothing was sent to the real Modrinth.
 * Not checked for Task 8: a real upload, the owner's token, and the whole script with the real build in one go (the stand-in run skipped `check_versions.bat`, which passed on its own in Task 7).
 * A token that may only read projects and create versions can't be checked before the first upload: Modrinth answers public pages even with a wrong one.
-* Next: Task 9, the release. The owner runs `publish_release.bat`.
+* **Task 9 done: 2.6 is ready to upload.** `mod_version` is 2.6, all 12 jars are built in `release\`.
+* Checked for 2.6: unit tests, `check_versions.bat` (12 jars, 32 versions), and the real game on NeoForge 26.3 and 1.21.1 (the release jars, the second with another player for the player filter) and Fabric 26.4.1 and 1.21.8 (the same code, built with the test steps in it).
+* New pictures are in `screenshots/2.6/`, the text for the Modrinth page in `docs/modrinth-page.md`.
+* Fabric API: the jars accept any version (`"fabric-api": "*"`) and Modrinth lists the project, not one version, so launchers can pick the one for the player's Minecraft. Don't pin a version there.
+* Next (owner): merge the branch, run `publish_release.bat`, update the Modrinth page.
 * **Testing without touching the PC:** a throwaway copy with `fabric-client-gametest-api-v1` (in `implementation` and `productionRuntimeMods`), `-Dfabric.client.gametest` and a `fabric-client-gametest` entrypoint can create a world and run commands from code, with `prodClient`. Use this instead of clicking in the game. A second player: `new ServerPlayer` + `Connection` in an `EmbeddedChannel` + `PlayerList.placeNewPlayer`; older versions then also need `-Dfabric.client.gametest.disableNetworkSynchronizer=true`. `--quickPlaySingleplayer` with the 1.21.8 world stopped before loading it.
 * Found: the 2.5 versions on Modrinth (`packet-spy`) don't list Fabric API as a required dependency, the 2.4 ones do. The owner has to fix that on the site.
 * `gradlew build` does not refresh `release\`: run `releaseJar` before `verifyJar`, or it checks an old jar. All 19 versions pass with the Task 3 jars.
-* `mod_version` is still 2.5 until Task 9. Building overwrites the published 2.5 jars in `release\` (ignored by git), so keep a copy.
 
 ---
 

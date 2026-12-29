@@ -1,6 +1,6 @@
 # Changelog
 
-## Version 2.6 (in progress)
+## Version 2.6 - NeoForge, Item Tracking and Captures
 
 ### New
 *   **Minecraft 26.4 and 26.4.1**.
