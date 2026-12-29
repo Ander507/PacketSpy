@@ -14,10 +14,10 @@ This README is the main reference for the project, written so that a person or a
 |---|---|
 | Mod id | `packetspy` (client only, `"environment": "client"`) |
 | Version | `2.5` (`mod_version` in `gradle.properties`) |
-| Minecraft | 1.21 – 1.21.11 and 26.1 – 26.3, one jar per version range |
+| Minecraft | 1.21 – 1.21.11 and 26.1 – 26.4.1, one jar per version range |
 | Loader / API | Fabric Loader + Fabric API |
 | Java | 21 for the 1.21.x jars, 25 for the 26.x jars |
-| Build | Gradle 9.7.1 wrapper, Fabric Loom 1.18.2, **must run on JDK 25** |
+| Build | Gradle 9.9.4 wrapper, Fabric Loom 1.20.2, **must run on JDK 25** |
 | Bundled library | Java-WebSocket 1.6.0 (jar-in-jar) |
 | Ports | HTTP (web page) `8888`, WebSocket (packet stream) `8887` |
 | Config | `config/packetspy.json` |
@@ -222,6 +222,7 @@ gradlew verifyJar -Ptarget=26.1-26.2 -Pmc=26.2   rem binary check of release\<ja
 | `PacketSpy-2.5+mc1.21.11.jar` | 1.21.11 | Mojang renamed `ResourceLocation` to `Identifier` |
 | `PacketSpy-2.5+mc26.1-26.2.jar` | 26.1 – 26.2 | No more obfuscation, Java 25, Fabric API renamed to Mojang names (`KeyMappingHelper`) |
 | `PacketSpy-2.5+mc26.3.jar` | 26.3 | GLFW replaced by SDL: key codes changed (`InputConstants.KEY_F12` is 301 before, 69 in 26.3) |
+| `PacketSpy-<next>+mc26.4.jar` | 26.4 – 26.4.1 | No code change; built against 26.4's own Minecraft and Fabric API (first released with 2.6) |
 
 ### Readable names on 1.21.x (name table)
 
@@ -255,7 +256,7 @@ There are no unit tests. Testing means compile and binary checks (`check_version
   The server runs in `run/prod-server-<mc>/`. Set `online-mode=false` and `white-list=false` in its `server.properties` (26.3 servers turn the whitelist on by default) and `eula=true` in `eula.txt`. `-PmodJar=path\to\jar` runs another PacketSpy jar instead of the one just built, for example an older release.
 * Then open `http://127.0.0.1:8888`, or connect a script to `ws://127.0.0.1:8887` and count the packets.
 
-Already verified: multiplayer capture on 1.21.3, 1.21.8, 1.21.10, 1.21.11 and 26.2, with readable names and foreign origins rejected. `verifyJar` passes for all 17 versions.
+Already verified: multiplayer capture on 1.21.3, 1.21.8, 1.21.10, 1.21.11 and 26.2, with readable names and foreign origins rejected; singleplayer capture on 26.4.1. `verifyJar` passes for all 19 versions.
 
 ---
 

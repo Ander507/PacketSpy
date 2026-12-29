@@ -191,7 +191,7 @@ tasks.register('verifyJar') {
         if (!jarFile.exists()) {
             throw new GradleException("${jarFile} not found, run releaseJar for this target first")
         }
-        def mcJars = loomExtension.getMinecraftJars(loomExtension.productionNamespaceEnum.get()).collect { new ZipFile(it.toFile()) }
+        def mcJars = loomExtension.getMinecraftJars(loomExtension.productionNamespaceEnum.get()).collect { new ZipFile(it instanceof File ? it : it.toFile()) }
         def classCache = [:]
         def readClass = { String name ->
             if (!classCache.containsKey(name)) {

@@ -9,6 +9,7 @@ PacketSpy is built as one jar per range of Minecraft versions. Pick the jar whos
 | `PacketSpy-2.5+mc1.21.11.jar` | 1.21.11 | 21+ |
 | `PacketSpy-2.5+mc26.1-26.2.jar` | 26.1, 26.1.1, 26.1.2, 26.2 | 25+ |
 | `PacketSpy-2.5+mc26.3.jar` | 26.3 | 25+ |
+| `PacketSpy-<next>+mc26.4.jar` (from 2.6) | 26.4, 26.4.1 | 25+ |
 
 All jars need Fabric Loader and Fabric API. Each jar refuses to load on a version it was not built for, so the game tells you if you picked the wrong one.
 
@@ -20,6 +21,7 @@ A new jar starts wherever the code had to change:
 * **1.21.11** – Mojang renamed `ResourceLocation` to `Identifier`.
 * **26.1** – Minecraft is no longer obfuscated and needs Java 25; Fabric API renamed its key binding helper.
 * **26.3** – Minecraft switched from GLFW to SDL for input, so key codes (F12) changed.
+* **26.4** – same code as 26.3, but built against 26.4 itself.
 
 ## Readable names on 1.21.x
 
