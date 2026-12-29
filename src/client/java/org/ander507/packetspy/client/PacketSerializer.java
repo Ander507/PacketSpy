@@ -16,8 +16,6 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import net.fabricmc.api.EnvType;
-import net.fabricmc.api.Environment;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.world.item.ItemStack;
 
@@ -30,7 +28,6 @@ import net.minecraft.world.item.ItemStack;
  * The full text of every shortened string, and every byte array, is kept in a {@link FullTextStore},
  * and its place in the JSON is listed in {@link Result#cuts()}, so the page can fetch it on request.
  */
-@Environment(EnvType.CLIENT)
 final class PacketSerializer {
     private static final Limits NORMAL = new Limits(3, 32, 2000, 2000);
     private static final Limits DEEP = new Limits(8, 256, 8000, 20000);

@@ -1,7 +1,5 @@
 package org.ander507.packetspy.client;
 
-import net.fabricmc.api.EnvType;
-import net.fabricmc.api.Environment;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -22,7 +20,6 @@ import java.util.regex.Pattern;
  * page was opened are known) and from the packets, in the order they arrive.
  * Fields are read by their readable name, Yarn's on 1.21.x and Mojang's on 26.x. No Minecraft classes are used here.
  */
-@Environment(EnvType.CLIENT)
 final class PlayerNames {
     /** me: about the player running PacketSpy, or sent by them. players: everyone else the packet is about. */
     record Match(boolean me, Set<String> players) {

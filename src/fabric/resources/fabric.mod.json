@@ -14,7 +14,7 @@
   "environment": "client",
   "entrypoints": {
     "client": [
-      "org.ander507.packetspy.client.PacketspyClient"
+      "org.ander507.packetspy.client.PacketspyFabric"
     ]
   },
   "mixins": [

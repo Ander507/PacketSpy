@@ -13,12 +13,6 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
-import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.api.EnvType;
-import net.fabricmc.api.Environment;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
@@ -29,8 +23,7 @@ import org.ander507.packetspy.client.compat.Compat;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-@Environment(EnvType.CLIENT)
-public class PacketspyClient implements ClientModInitializer {
+public class PacketspyClient {
 	public static final String MOD_ID = "packetspy";
 	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
     private static volatile PacketSpyServer packetSpyServer;
@@ -38,8 +31,8 @@ public class PacketspyClient implements ClientModInitializer {
     private static volatile McpServer mcpServer;
     private static volatile String mcpError;
 
-	@Override
-	public void onInitializeClient() {
+	/** Called once by the mod loader when the game starts. */
+	static void init() {
         LOGGER.info("Initializing PacketSpy Client");
         PacketSpyConfig.load();
 
@@ -63,7 +56,7 @@ public class PacketspyClient implements ClientModInitializer {
             if (mark(client) && client.player != null) client.player.playSound(SoundEvents.UI_BUTTON_CLICK.value(), 0.25F, 1.0F);
         });
 
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+        Platform.onEndTick(client -> {
             while (openWebUIKey.consumeClick()) {
                 openWebUI(client);
             }
@@ -74,7 +67,7 @@ public class PacketspyClient implements ClientModInitializer {
             markWasDown = markKey.isDown();
             if (++ticks % 20 == 0) updatePlayerNames(client);
         });
-        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> stopServers());
+        Platform.onStopping(PacketspyClient::stopServers);
 	}
 
     private static int ticks;
@@ -150,16 +143,11 @@ public class PacketspyClient implements ClientModInitializer {
     }
 
     static String modVersion() {
-        return versionOf(MOD_ID);
+        return Platform.versionOf(MOD_ID);
     }
 
     static String minecraftVersion() {
-        return versionOf("minecraft");
-    }
-
-    private static String versionOf(String modId) {
-        return FabricLoader.getInstance().getModContainer(modId)
-                .map(mod -> mod.getMetadata().getVersion().getFriendlyString()).orElse("unknown");
+        return Platform.versionOf("minecraft");
     }
 
     private static synchronized void startMcp() {

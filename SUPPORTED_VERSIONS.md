@@ -31,4 +31,4 @@ Minecraft 1.21.x is obfuscated (`class_2828`, `field_12345`, `comp_1563`). Each 
 
 1. Add the version (and its Fabric API version) to `versions.json`, under `minecraft` and in the newest target's `versions` list.
 2. Run `check_versions.bat`. If it compiles, run `build_release.bat`.
-3. If it doesn't compile, make a new target for it with its own folder in `src/compat/`.
+3. If it doesn't compile, make a new target for it with its own folder in `src/fabric/compat/`.

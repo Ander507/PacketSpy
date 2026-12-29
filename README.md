@@ -84,7 +84,7 @@ src/client/java/org/ander507/packetspy/
   client/McpTools.java                 The MCP tools: overview, search, get packet, problems, item UUIDs
   client/PacketHistory.java            The last 5,000 packets, kept for MCP while it is on
 
-src/compat/<name>/java/org/ander507/packetspy/client/compat/Compat.java
+src/fabric/compat/<name>/java/org/ander507/packetspy/client/compat/Compat.java
   One small class per API generation, chosen by the target in versions.json:
   mc1.21    1.21 – 1.21.8    KeyMapping with a String category, KeyBindingHelper, displayClientMessage
   mc1.21.9  1.21.9 – 1.21.10 KeyMapping.Category registered with ResourceLocation
@@ -97,7 +97,7 @@ src/compat/<name>/java/org/ander507/packetspy/client/compat/Compat.java
 ## Code conventions that matter
 
 * **All Java code uses Mojang's official names** (`Connection`, `Minecraft`, `KeyMapping`, `ServerboundMovePlayerPacket`), for every target. 1.21.x targets are compiled with `loom.officialMojangMappings()`; 26.x is unobfuscated and uses these names natively. Do **not** use Yarn names (`ClientConnection`, `MinecraftClient`, `KeyBinding`).
-* Code that differs between Minecraft versions goes in `Compat.java` (one copy per `src/compat/*` folder, all with the same method signatures). Shared code calls `Compat.registerKey(...)` and `Compat.showOverlayMessage(...)`.
+* Code that differs between Minecraft versions goes in `Compat.java` (one copy per `src/fabric/compat/*` folder, all with the same method signatures). Shared code calls `Compat.registerKey(...)` and `Compat.showOverlayMessage(...)`.
 * `PacketSpyHandler` runs on Netty's network thread. Anything that throws there disconnects the player, and anything slow lags the game. Keep it to a quick check plus an enqueue.
 * Packets are turned into JSON generically by reflection (`PacketSerializer`), never with per-packet code, so Mojang changing a packet can't break the mod.
 * In the web UI, packet data is only ever put on the page with `textContent` / text nodes, never `innerHTML`. Servers control chat, sign and item text.
@@ -233,7 +233,7 @@ gradlew verifyJar -Ptarget=26.1-26.2 -Pmc=26.2   rem binary check of release\<ja
       "obfuscated": true,           // true: fabric-loom-remap + Mojang mappings; false: fabric-loom (26.x)
       "java": 21,
       "loader": ">=0.15.11",        // fabricloader dependency written into fabric.mod.json
-      "compat": ["mc1.21"],         // folders under src/compat added to the sources
+      "compat": ["mc1.21"],         // folders under src/fabric/compat added to the sources
       "versions": ["1.21", "...", "1.21.8"]   // first = version it is compiled against; range goes into fabric.mod.json
     }
   ]
@@ -267,7 +267,7 @@ Compile-time constants are a second trap. They are copied into the jar at build 
 
 1. Add it under `minecraft` in `versions.json` with its Fabric API version (and Yarn build if it's obfuscated). Latest versions: <https://fabricmc.net/develop>, <https://meta.fabricmc.net/v2/versions/game>.
 2. Add it to the newest target's `versions` list and run `check_versions.bat`.
-3. If it fails, create a new target for it. If an API changed, copy the nearest `src/compat/*` folder, fix `Compat.java` there, and point the new target's `compat` at it.
+3. If it fails, create a new target for it. If an API changed, copy the nearest `src/fabric/compat/*` folder, fix `Compat.java` there, and point the new target's `compat` at it.
 4. Run `build_release.bat` and test in game (below).
 
 ---

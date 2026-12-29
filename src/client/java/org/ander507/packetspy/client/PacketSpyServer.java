@@ -20,8 +20,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Pattern;
-import net.fabricmc.api.EnvType;
-import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketType;
@@ -38,7 +36,6 @@ import org.java_websocket.server.WebSocketServer;
  * Streams captured packets to the web UI. Packets are queued by the network thread and turned into
  * JSON here on a separate thread, then sent in batches, so a busy server can't slow the game down.
  */
-@Environment(EnvType.CLIENT)
 public class PacketSpyServer extends WebSocketServer {
     private static final Gson GSON = new Gson();
     private static final int QUEUE_CAPACITY = 10_000;

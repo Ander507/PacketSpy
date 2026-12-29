@@ -3,9 +3,6 @@ package org.ander507.packetspy.client;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
-import net.fabricmc.api.EnvType;
-import net.fabricmc.api.Environment;
-import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.DataComponents;
@@ -18,7 +15,6 @@ import net.minecraft.world.item.component.CustomData;
  * copies apart: two items with the same UUID are a dupe), and with advanced tooltips (F3+H) the custom
  * data itself. Vanilla items have no custom data, so nothing is added to them.
  */
-@Environment(EnvType.CLIENT)
 final class ItemTooltip {
     private static final int MAX_UUIDS = 5;
     private static final int DATA_WIDTH = 48;
@@ -57,7 +53,7 @@ final class ItemTooltip {
     }
 
     static void register() {
-        ItemTooltipCallback.EVENT.register((stack, context, flag, lines) -> {
+        Platform.onItemTooltip((stack, flag, lines) -> {
             if (!PacketSpyConfig.itemTooltips || GET_COMPONENT == null) return;
             try {
                 if (!(GET_COMPONENT.invoke(stack, DataComponents.CUSTOM_DATA) instanceof CustomData data) || data.isEmpty()) return;

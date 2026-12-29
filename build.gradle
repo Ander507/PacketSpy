@@ -48,7 +48,10 @@ loom {
 }
 
 // Small per-version classes for the few Minecraft APIs that changed between targets
-target.compat.each { sourceSets.client.java.srcDir("src/compat/${it}/java") }
+target.compat.each { sourceSets.client.java.srcDir("src/fabric/compat/${it}/java") }
+// The rest of what only the Fabric jar has; src/client is shared with neoforge/
+sourceSets.client.java.srcDir('src/fabric/java')
+sourceSets.main.resources.srcDir('src/fabric/resources')
 
 dependencies {
     minecraft "com.mojang:minecraft:${mcVersion}"
@@ -205,111 +208,9 @@ tasks.register('verifyJar') {
         if (!jarFile.exists()) {
             throw new GradleException("${jarFile} not found, run releaseJar for this target first")
         }
-        def mcJars = loomExtension.getMinecraftJars(loomExtension.productionNamespaceEnum.get()).collect { new ZipFile(it instanceof File ? it : it.toFile()) }
-        def classCache = [:]
-        def readClass = { String name ->
-            if (!classCache.containsKey(name)) {
-                def node = null
-                for (zip in mcJars) {
-                    def entry = zip.getEntry(name + '.class')
-                    if (entry != null) {
-                        node = new org.objectweb.asm.tree.ClassNode()
-                        zip.getInputStream(entry).withCloseable { new org.objectweb.asm.ClassReader(it).accept(node, org.objectweb.asm.ClassReader.SKIP_CODE) }
-                        break
-                    }
-                }
-                classCache[name] = node
-            }
-            classCache[name]
-        }
-        // Looks for a member in the class, its superclasses and interfaces. JDK classes are checked with
-        // reflection; other libraries (Netty, ...) can't be checked here and only count as having the
-        // member if its name isn't an obfuscated Minecraft name.
-        def hasMember
-        hasMember = { String owner, String name, String desc, boolean field ->
-            def node = readClass(owner)
-            if (node == null) {
-                if (owner.startsWith('java/')) {
-                    try {
-                        def type = Class.forName(owner.replace('/', '.'), false, ClassLoader.getPlatformClassLoader())
-                        def all = []
-                        for (def c = type; c != null; c = c.superclass) {
-                            all += field ? c.declaredFields.toList() : c.declaredMethods.toList()
-                        }
-                        all += field ? type.fields.toList() : type.methods.toList()
-                        return all.any {
-                            it.name == name && (field ? org.objectweb.asm.Type.getDescriptor(it.type) : org.objectweb.asm.Type.getMethodDescriptor(it)) == desc
-                        }
-                    } catch (ClassNotFoundException ignored) {
-                        return true
-                    }
-                }
-                return !(name ==~ /(method|field|comp)_\d+/)
-            }
-            def members = field ? node.fields : node.methods
-            if (members.any { it.name == name && it.desc == desc }) return true
-            def parents = (node.superName ? [node.superName] : []) + node.interfaces
-            parents.any { hasMember(it, name, desc, field) }
-        }
-
-        def isMinecraft = { String owner -> owner.startsWith('net/minecraft/') || owner.startsWith('com/mojang/') }
-        def problems = new TreeSet<String>()
-        def checkType = { org.objectweb.asm.Type type ->
-            while (type.sort == org.objectweb.asm.Type.ARRAY) type = type.elementType
-            if (type.sort == org.objectweb.asm.Type.OBJECT && isMinecraft(type.internalName) && readClass(type.internalName) == null) {
-                problems << "missing class ${type.internalName}"
-            }
-        }
-        def checkMember = { String owner, String name, String desc, boolean field, String user ->
-            if (owner.startsWith('[') || !isMinecraft(owner)) return
-            if (readClass(owner) == null) {
-                problems << "missing class ${owner} (used by ${user})"
-            } else if (!hasMember(owner, name, desc, field)) {
-                problems << "missing ${field ? 'field' : 'method'} ${owner}.${name}${desc} (used by ${user})"
-            }
-        }
-
-        new ZipFile(jarFile).withCloseable { modZip ->
-            modZip.entries().findAll { it.name.startsWith('org/ander507/') && it.name.endsWith('.class') }.each { entry ->
-                def node = new org.objectweb.asm.tree.ClassNode()
-                modZip.getInputStream(entry).withCloseable { new org.objectweb.asm.ClassReader(it).accept(node, 0) }
-                ([node.superName] + node.interfaces).findAll { it }.each { checkType(org.objectweb.asm.Type.getObjectType(it)) }
-                node.fields.each { checkType(org.objectweb.asm.Type.getType(it.desc)) }
-                node.methods.each { method ->
-                    org.objectweb.asm.Type.getArgumentTypes(method.desc).each { checkType(it) }
-                    checkType(org.objectweb.asm.Type.getReturnType(method.desc))
-                    method.instructions.each { insn ->
-                        if (insn instanceof org.objectweb.asm.tree.MethodInsnNode) {
-                            checkMember(insn.owner, insn.name, insn.desc, false, node.name)
-                        } else if (insn instanceof org.objectweb.asm.tree.FieldInsnNode) {
-                            checkMember(insn.owner, insn.name, insn.desc, true, node.name)
-                        } else if (insn instanceof org.objectweb.asm.tree.TypeInsnNode) {
-                            checkType(org.objectweb.asm.Type.getObjectType(insn.desc))
-                        } else if (insn instanceof org.objectweb.asm.tree.LdcInsnNode && insn.cst instanceof org.objectweb.asm.Type) {
-                            checkType(insn.cst)
-                        } else if (insn instanceof org.objectweb.asm.tree.InvokeDynamicInsnNode) {
-                            insn.bsmArgs.findAll { it instanceof org.objectweb.asm.Handle }.each { org.objectweb.asm.Handle h ->
-                                checkMember(h.owner, h.name, h.desc, h.tag <= org.objectweb.asm.Opcodes.H_PUTSTATIC, node.name)
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Mixin targets (obfuscated jars keep them in the refmap; unobfuscated ones by name)
-            def refmapEntry = modZip.entries().find { it.name.endsWith('refmap.json') }
-            if (refmapEntry != null) {
-                def refmap = new JsonSlurper().parse(modZip.getInputStream(refmapEntry))
-                refmap.mappings.each { mixin, refs ->
-                    refs.values().each { String ref ->
-                        def m = ref =~ /^L([^;]+);([^(:]+)(\(.*)$/
-                        if (m.matches()) checkMember(m.group(1), m.group(2), m.group(3), false, mixin)
-                    }
-                }
-            }
-        }
-        mcJars.each { it.close() }
-
+        def mcJars = loomExtension.getMinecraftJars(loomExtension.productionNamespaceEnum.get()).collect { it instanceof File ? it : it.toFile() }
+        def check = new GroovyClassLoader(buildscript.classLoader).parseClass(file('gradle/JarCheck.groovy'))
+        def problems = check.problems(jarFile, mcJars, ['net/minecraft/', 'com/mojang/'])
         if (!problems.isEmpty()) {
             throw new GradleException("${jarFile.name} will not work on Minecraft ${mcVersion}:\n  " + problems.join('\n  '))
         }

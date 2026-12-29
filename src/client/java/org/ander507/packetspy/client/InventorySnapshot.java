@@ -2,8 +2,6 @@ package org.ander507.packetspy.client;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import net.fabricmc.api.EnvType;
-import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -20,7 +18,6 @@ import java.util.Map;
  * The items the game believes you have at one moment, for test recordings: inventory, armor, offhand, cursor and
  * the open container. Taken on the client thread.
  */
-@Environment(EnvType.CLIENT)
 record InventorySnapshot(Map<Key, Integer> own, Map<Key, Integer> container, int containerId) {
 
     /** Items that are the same apart from the amount: same type and same data. */

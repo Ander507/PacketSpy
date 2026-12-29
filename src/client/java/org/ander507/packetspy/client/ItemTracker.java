@@ -5,8 +5,6 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import net.fabricmc.api.EnvType;
-import net.fabricmc.api.Environment;
 
 import java.time.Instant;
 import java.util.ArrayDeque;
@@ -36,7 +34,6 @@ import java.util.regex.Pattern;
  * The server does not confirm clicks it agrees with, so its packets alone are not enough: an item you moved
  * would stay in its old slot here and look like a duplicate later. Clicks and drops are followed as well.
  */
-@Environment(EnvType.CLIENT)
 final class ItemTracker {
     private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
     /** Most UUIDs remembered; the least recently seen are dropped first. */

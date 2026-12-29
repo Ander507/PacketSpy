@@ -9,15 +9,12 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
-import net.fabricmc.api.EnvType;
-import net.fabricmc.api.Environment;
 
 /**
  * Turns obfuscated names (class_1234, field_5678, comp_9012) back into readable Yarn names.
  * The table is generated at build time (see generateNameTable in build.gradle) and only exists in
  * jars for obfuscated Minecraft versions; on 26.x everything already has its real name.
  */
-@Environment(EnvType.CLIENT)
 final class NameTable {
     private static final Pattern OBFUSCATED = Pattern.compile("(net\\.minecraft\\.)?class_(\\d+)|\\b(field|comp)_(\\d+)\\b");
 

@@ -1,7 +1,5 @@
 package org.ander507.packetspy.client;
 
-import net.fabricmc.api.EnvType;
-import net.fabricmc.api.Environment;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.MultiLineEditBox;
@@ -15,7 +13,6 @@ import net.minecraft.client.gui.screens.recipebook.RecipeBookComponent;
  * A hotkey on one open screen. The game's own key bindings do nothing while a screen is open. Runs once per press
  * (the game repeats a held key), and not while you are typing.
  */
-@Environment(EnvType.CLIENT)
 public final class ScreenKey {
     private final Screen screen;
     private final KeyMapping key;

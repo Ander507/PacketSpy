@@ -11,14 +11,10 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
-import net.fabricmc.api.EnvType;
-import net.fabricmc.api.Environment;
-import net.fabricmc.loader.api.FabricLoader;
 
-@Environment(EnvType.CLIENT)
 public class PacketSpyConfig {
     private static final Gson GSON = (new GsonBuilder()).setPrettyPrinting().create();
-    private static final Path CONFIG_FILE = FabricLoader.getInstance().getConfigDir().resolve("packetspy.json");
+    private static final Path CONFIG_FILE = Platform.configDir().resolve("packetspy.json");
 
     // Read on the network thread, changed from the WebSocket thread
     public static final List<String> silencedPackets = new CopyOnWriteArrayList<>();

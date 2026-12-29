@@ -3,15 +3,12 @@ package org.ander507.packetspy.client;
 import io.netty.channel.ChannelDuplexHandler;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelPromise;
-import net.fabricmc.api.EnvType;
-import net.fabricmc.api.Environment;
 import net.minecraft.network.protocol.Packet;
 
 /**
  * Sits in the client's Netty pipeline right before Minecraft's own packet handler.
  * Runs on the network thread, so it only hands packets off; serializing happens on PacketSpy's own thread.
  */
-@Environment(EnvType.CLIENT)
 public class PacketSpyHandler extends ChannelDuplexHandler {
     public static final String NAME = "packetspy";
 
