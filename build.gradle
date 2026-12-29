@@ -76,6 +76,7 @@ sourceSets.test {
 }
 tasks.named('test') {
     useJUnitPlatform()
+    workingDir = temporaryDir   // the game's logger writes a logs folder where it runs
 }
 
 // ---------------------------------------------------------------------------
