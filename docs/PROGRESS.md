@@ -17,7 +17,8 @@ Last updated 2026-12-29. Design: `docs/superpowers/specs/2026-12-29-packetspy-2.
 * Not checked for Task 6: signs, books, the recipe book search with a letter as the key, and the sound by ear. If the key is set to a mouse button it only works while no window is open.
 * `SimpleSoundInstance.forUI` and `SoundManager.play` differ between versions (1.21.6, 26.4); `LocalPlayer.playSound` is the same everywhere.
 * **Found, not fixed: "Group repeats" never groups** (since 2.4). `addPacket` in `index.html` compares `last.dir` (`in`) with `m.direction` (`IN`). Ask the owner first: it is on by default, so fixing it changes how the list looks.
-* Next: Task 7, the Modrinth upload script.
+* **Changed by the owner (2026-12-29): 2.6 waits for NeoForge, Minecraft 1.21 to newest**, and both loaders are released together. The plan is updated: NeoForge is now Task 7, the upload script Task 8, the release Task 9.
+* Next: Task 7, NeoForge. Start with moving the Fabric calls behind one loader class.
 * **Testing without touching the PC:** a throwaway copy with `fabric-client-gametest-api-v1` (in `implementation` and `productionRuntimeMods`), `-Dfabric.client.gametest` and a `fabric-client-gametest` entrypoint can create a world and run commands from code, with `prodClient`. Use this instead of clicking in the game. A second player: `new ServerPlayer` + `Connection` in an `EmbeddedChannel` + `PlayerList.placeNewPlayer`; older versions then also need `-Dfabric.client.gametest.disableNetworkSynchronizer=true`. `--quickPlaySingleplayer` with the 1.21.8 world stopped before loading it.
 * Found: the 2.5 versions on Modrinth (`packet-spy`) don't list Fabric API as a required dependency, the 2.4 ones do. The owner has to fix that on the site.
 * `gradlew build` does not refresh `release\`: run `releaseJar` before `verifyJar`, or it checks an old jar. All 19 versions pass with the Task 3 jars.
